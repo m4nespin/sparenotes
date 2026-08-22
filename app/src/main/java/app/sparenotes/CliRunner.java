@@ -80,6 +80,17 @@ final class CliRunner {
         return runRaw(context, Arrays.asList(arguments), null);
     }
 
+    static synchronized Result logout(Context context) {
+        prepare(context);
+        Result result = runRaw(context, List.of("auth", "logout"), null);
+        try {
+            SessionVault.clear(context);
+            return new Result(0, "");
+        } catch (RuntimeException error) {
+            return result.success() ? new Result(-1, error.getMessage()) : result;
+        }
+    }
+
     static void cancelActive() {
         Process process = activeProcess;
         if (process != null) process.destroy();

@@ -35,6 +35,9 @@ public final class MainActivityTest {
         assertTrue(Modifier.isSynchronized(CliRunner.class
                 .getDeclaredMethod("authenticated", android.content.Context.class, String[].class)
                 .getModifiers()));
+        assertTrue(Modifier.isSynchronized(CliRunner.class
+                .getDeclaredMethod("logout", android.content.Context.class)
+                .getModifiers()));
     }
 
     @Test

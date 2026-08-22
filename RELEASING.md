@@ -31,13 +31,20 @@ Set-Clipboard -Value ""
 ## Publish a release
 
 1. Increment `versionCode` and set `versionName` in `app/build.gradle.kts`.
-2. Commit and push the change to `main`.
-3. Wait for CI to pass.
-4. Create and push a matching annotated tag:
+2. Run the release checks:
 
    ```powershell
-   git tag -a v0.2.0 -m "SpareNotes 0.2.0"
-   git push origin v0.2.0
+   .\gradlew.bat lintRelease testDebugUnitTest assembleRelease
+   ```
+
+3. Install the signed APK over the previous release on a Nomad. Confirm the Proton connection and source folders survive, then complete one backup.
+4. Commit and push the change to `main`.
+5. Wait for CI to pass.
+6. Create and push a matching annotated tag:
+
+   ```powershell
+   git tag -a v1.0.0 -m "SpareNotes 1.0.0"
+   git push origin v1.0.0
    ```
 
 The release workflow rejects a tag that does not equal `v` plus `versionName`. A valid tag builds and verifies the signed APK, generates its SHA-256 checksum, and publishes both files to GitHub Releases.

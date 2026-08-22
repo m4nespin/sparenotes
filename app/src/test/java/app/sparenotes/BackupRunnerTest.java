@@ -12,6 +12,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
@@ -137,5 +138,17 @@ public final class BackupRunnerTest {
         } catch (SecurityException expected) {
             // Expected.
         }
+    }
+
+    @Test
+    public void turnsCommonFailuresIntoRecoveryInstructions() {
+        assertEquals("Proton session expired. Disconnect and reconnect Proton Drive.",
+                BackupRunner.failureMessage(new IOException("401 Unauthorized")));
+        assertEquals("Proton Drive unavailable. Check Wi-Fi and try again.",
+                BackupRunner.failureMessage(new IOException("NetworkError: fetch failed")));
+        assertEquals("Source folder permission lost. Remove and add it again.",
+                BackupRunner.failureMessage(new SecurityException("Permission Denial")));
+        assertEquals("File exceeds 512 MiB limit: archive.zip",
+                BackupRunner.failureMessage(new IOException("File exceeds 512 MiB limit: archive.zip")));
     }
 }

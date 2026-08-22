@@ -18,6 +18,8 @@
 
 SpareNotes is a small, native Android app for automatic backup from selected Supernote Nomad folders to Proton Drive.
 
+Version 1.0 supports the Supernote Nomad's ARM64 Android 11 environment. Other Supernote models and Android versions are untested.
+
 ## Download and install
 
 SpareNotes currently supports the Supernote Nomad's ARM64 Android 11 environment.
@@ -42,8 +44,11 @@ Only install APKs attached to this repository's releases. Source archives are no
 - Uploads new files and replaces changed cloud copies under `/my-files/SpareNotes`.
 - Never deletes a local file or a Proton Drive file. Removing a source or deleting a local file leaves its existing cloud copy untouched.
 - Stores a SHA-256 content fingerprint after each bounded upload batch for fast local checks. If that local history is lost, Proton's content digest still skips unchanged remote files.
+- Lets you disconnect and reconnect Proton Drive without clearing app data or changing existing cloud files.
 
 Android jobs are intentionally inexact and may be deferred while the Nomad sleeps. Active backups use a foreground service and wake lock so large transfers can finish after the screen sleeps. Android can miss a Wi-Fi disconnect while SpareNotes' process is stopped; the daily job remains the fallback.
+
+Each file is limited to 512 MiB, each backup to 10,000 documents, and folder nesting to 64 levels. SpareNotes reports these limits without deleting local or cloud data.
 
 ## Nomad setup
 

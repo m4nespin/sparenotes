@@ -67,6 +67,14 @@ final class SessionVault {
         }
     }
 
+    static synchronized void clear(Context context) {
+        try {
+            remove(context);
+        } catch (Exception error) {
+            throw new IllegalStateException("Could not remove Proton session", error);
+        }
+    }
+
     private static synchronized void encrypt(Context context, byte[] value) throws Exception {
         if (value.length > MAX_SESSION_BYTES) throw new IllegalStateException("Invalid Proton session size");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");

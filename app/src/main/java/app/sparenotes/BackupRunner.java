@@ -83,6 +83,7 @@ final class BackupRunner {
                 Doc sourceRoot = readDocument(rootDocument(sourceTree));
                 if (sourceRoot == null) {
                     counts.failed++;
+                    counts.problem = "Source folder unavailable. Remove and add it again.";
                     continue;
                 }
                 File stageRoot = safeStageChild(staging, staging, sourceRoot.name);
@@ -99,8 +100,7 @@ final class BackupRunner {
             status("Backup stopped");
             return false;
         } catch (Exception error) {
-            status("Backup failed: " + (error.getMessage() == null
-                    ? error.getClass().getSimpleName() : error.getMessage()));
+            status("Backup failed: " + failureMessage(error));
             return false;
         } finally {
             deleteRecursively(staging);
@@ -276,6 +276,31 @@ final class BackupRunner {
         return Math.max(0, total - uploaded - skipped);
     }
 
+    static String failureMessage(Exception error) {
+        String message = error.getMessage() == null
+                ? error.getClass().getSimpleName() : error.getMessage();
+        String lower = message.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("unauthorized") || lower.contains("not authenticated")
+                || lower.contains("not logged in") || lower.contains("authentication required")
+                || lower.contains("invalid refresh token") || lower.contains("401")) {
+            return "Proton session expired. Disconnect and reconnect Proton Drive.";
+        }
+        if (lower.contains("networkerror") || lower.contains("fetch failed")
+                || lower.contains("timed out") || lower.contains("connection refused")
+                || lower.contains("unable to resolve host")) {
+            return "Proton Drive unavailable. Check Wi-Fi and try again.";
+        }
+        if (lower.contains("folder is unavailable") || lower.startsWith("cannot read")) {
+            return "Source folder unavailable. Remove and add it again.";
+        }
+        if (error instanceof SecurityException
+                && !message.startsWith("Backup ") && !message.startsWith("Unsafe ")
+                && !message.startsWith("Staging ") && !message.startsWith("Document ")) {
+            return "Source folder permission lost. Remove and add it again.";
+        }
+        return message;
+    }
+
     private void ensureRemoteFolder() throws IOException {
         if (remoteReady) return;
         CliRunner.Result info = CliRunner.authenticated(context, "filesystem", "info", REMOTE_PATH);
@@ -327,6 +352,8 @@ final class BackupRunner {
                         cursor.isNull(3) ? 0 : cursor.getLong(3),
                         cursor.isNull(4) ? 0 : cursor.getLong(4));
             }
+        } catch (SecurityException error) {
+            throw error;
         } catch (RuntimeException ignored) {}
         return null;
     }
@@ -438,6 +465,7 @@ final class BackupRunner {
         int failed;
         int documents;
         int totalFiles;
+        String problem;
 
         String progress() {
             return uploaded + " uploaded, "
@@ -446,7 +474,8 @@ final class BackupRunner {
 
         String summary() {
             return uploaded + " uploaded, " + skipped + " unchanged"
-                    + (failed == 0 ? "" : ", " + failed + " failed");
+                    + (failed == 0 ? "" : ", " + failed + " failed")
+                    + (problem == null ? "" : ". " + problem);
         }
     }
 }

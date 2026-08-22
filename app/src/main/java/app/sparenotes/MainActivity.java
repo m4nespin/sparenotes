@@ -1,6 +1,7 @@
 package app.sparenotes;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -48,6 +49,7 @@ public final class MainActivity extends Activity {
             };
     private LinearLayout content;
     private volatile boolean connecting;
+    private volatile boolean disconnecting;
     private String loginUrl;
     private String connectionError;
 
@@ -78,7 +80,7 @@ public final class MainActivity extends Activity {
     }
 
     private void render() {
-        if (connecting) {
+        if (connecting || disconnecting) {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         } else {
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -107,8 +109,8 @@ public final class MainActivity extends Activity {
 
         section("1. Proton Drive");
         boolean connected = CliRunner.connected(this);
-        content.addView(text(connected ? "Connected securely." : connecting
-                ? "Waiting for Proton authorization…" : "Not connected.", 16));
+        content.addView(text(disconnecting ? "Disconnecting…" : connected ? "Connected securely."
+                : connecting ? "Waiting for Proton authorization…" : "Not connected.", 16));
         if (connectionError != null) {
             TextView error = text(connectionError, 14);
             error.setTextColor(Color.rgb(150, 0, 0));
@@ -118,6 +120,11 @@ public final class MainActivity extends Activity {
             addButton("Connect Proton Drive", v -> connect());
         }
         if (connecting) addLoginControls();
+        if (connected && !disconnecting) {
+            Button disconnect = addButton("Disconnect Proton Drive", v -> confirmDisconnect());
+            disconnect.setEnabled(!SpareNotesStore.prefs(this)
+                    .getBoolean(SpareNotesStore.BACKUP_RUNNING, false));
+        }
 
         spacer(24);
         section("2. Source folders");
@@ -173,6 +180,35 @@ public final class MainActivity extends Activity {
                 } else {
                     connectionError = result.output.isEmpty()
                             ? "Connection failed (code " + result.exitCode + ")."
+                            : lastLine(result.output);
+                }
+                render();
+            });
+        });
+    }
+
+    private void confirmDisconnect() {
+        new AlertDialog.Builder(this)
+                .setTitle("Disconnect Proton Drive?")
+                .setMessage("Future backups stop until you reconnect. Existing files in Proton Drive stay unchanged.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Disconnect", (dialog, which) -> disconnect())
+                .show();
+    }
+
+    private void disconnect() {
+        disconnecting = true;
+        connectionError = null;
+        render();
+        executor.execute(() -> {
+            CliRunner.Result result = CliRunner.logout(this);
+            runOnUiThread(() -> {
+                disconnecting = false;
+                if (result.success()) {
+                    Toast.makeText(this, "Proton Drive disconnected.", Toast.LENGTH_LONG).show();
+                } else {
+                    connectionError = result.output.isEmpty()
+                            ? "Could not disconnect Proton Drive."
                             : lastLine(result.output);
                 }
                 render();
