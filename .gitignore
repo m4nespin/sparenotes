@@ -4,6 +4,7 @@ build/
 app/build/
 local.properties
 work/
+release/
 *.iml
 app/src/main/jniLibs/arm64-v8a/libproton_drive_cli.so
 .release-signing/
