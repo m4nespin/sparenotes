@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Reject failed or incomplete Proton upload summaries instead of reporting false success.
+- Update Gradle wrapper to security-fixed 8.14.4.
+- Clarify that bundled Proton CLI is trusted code and loopback proxy is not a native-code sandbox.
+
 ## 1.0.0
 
 - Back up selected Supernote Nomad folders to Proton Drive over Wi-Fi.

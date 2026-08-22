@@ -61,7 +61,7 @@ The official Proton Drive Android app is not required by SpareNotes.
 ## Security model
 
 - SpareNotes never receives or stores the Proton password. Authentication happens on Proton's HTTPS page.
-- It uses Proton's official Drive CLI/SDK for authentication, encryption, and uploads.
+- It uses Proton's official Drive CLI/SDK for authentication, encryption, and uploads. The bundled CLI is trusted application code: it necessarily receives selected file content and the session while a command runs, and its official binary is pinned by checksum during the build.
 - The CLI session is encrypted at rest with an Android Keystore AES-256-GCM key. A private memory-only bridge serves credentials to the CLI, so no plaintext session file is created during Proton commands.
 - Android backups are disabled. CLI requests use an authenticated loopback `CONNECT` proxy that permits only Proton HTTPS hosts; DNS resolution goes through Android and respects its Private DNS setting.
 - Tiny compatibility and credential wrappers adapt the Linux CLI to Android. They do not grant or bypass Android permissions.

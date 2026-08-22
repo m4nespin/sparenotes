@@ -31,7 +31,9 @@ final class BackupRunner {
     static final long MAX_FILE_BYTES = 512L * 1024L * 1024L;
     static final int MAX_DOCUMENTS = 10_000;
     static final int MAX_DEPTH = 64;
+    private static final Pattern TRANSFERRED_ITEMS = Pattern.compile("\\\"transferredItems\\\"\\s*:\\s*(\\d+)");
     private static final Pattern SKIPPED_ITEMS = Pattern.compile("\\\"skippedItems\\\"\\s*:\\s*(\\d+)");
+    private static final Pattern FAILED_ITEMS = Pattern.compile("\\\"failedItems\\\"\\s*:\\s*(\\d+)");
     private static final Pattern FAILURE_ERROR = Pattern.compile(
             "\\\"error\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)\\\"");
 
@@ -226,11 +228,25 @@ final class BackupRunner {
     }
 
     static int remotelySkipped(String summary, int candidates) throws IOException {
-        Matcher match = SKIPPED_ITEMS.matcher(summary == null ? "" : summary);
-        if (!match.find()) throw new IOException("Invalid Proton transfer summary");
-        int skipped = Integer.parseInt(match.group(1));
-        if (skipped > candidates) throw new IOException("Invalid Proton skipped-file count");
+        String value = summary == null ? "" : summary;
+        int transferred = transferCount(value, TRANSFERRED_ITEMS);
+        int skipped = transferCount(value, SKIPPED_ITEMS);
+        int failed = transferCount(value, FAILED_ITEMS);
+        if (failed != 0) throw new IOException("Proton reported " + failed + " failed item(s)");
+        if ((long) transferred + skipped != candidates) {
+            throw new IOException("Incomplete Proton transfer summary");
+        }
         return skipped;
+    }
+
+    private static int transferCount(String summary, Pattern pattern) throws IOException {
+        Matcher match = pattern.matcher(summary);
+        if (!match.find()) throw new IOException("Invalid Proton transfer summary");
+        try {
+            return Integer.parseInt(match.group(1));
+        } catch (NumberFormatException error) {
+            throw new IOException("Invalid Proton transfer summary", error);
+        }
     }
 
     static String uploadFailure(String output) {

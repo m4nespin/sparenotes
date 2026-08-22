@@ -88,6 +88,21 @@ public final class BackupRunnerTest {
     }
 
     @Test
+    public void rejectsFailedOrIncompleteTransferSummary() throws Exception {
+        try {
+            BackupRunner.remotelySkipped(
+                    "{\"transferredItems\":8,\"skippedItems\":0,\"failedItems\":1}", 9);
+            fail("Expected failed transfer summary to be rejected");
+        } catch (IOException expected) {}
+
+        try {
+            BackupRunner.remotelySkipped(
+                    "{\"transferredItems\":8,\"skippedItems\":0,\"failedItems\":0}", 9);
+            fail("Expected incomplete transfer summary to be rejected");
+        } catch (IOException expected) {}
+    }
+
+    @Test
     public void reportsFirstUploadFailureInsteadOfSummaryCount() {
         assertEquals("NetworkError: fetch failed", BackupRunner.uploadFailure(
                 "{\"failedItems\":12,\"failures\":[{\"name\":\"note.pdf\","
