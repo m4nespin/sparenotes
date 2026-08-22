@@ -291,7 +291,6 @@ public final class MainActivity extends Activity {
         remove.setText(R.string.remove);
         remove.setOnClickListener(v -> {
             SpareNotesStore.removeSource(this, source);
-            SpareNotesStore.forgetSourceFingerprints(this, source);
             releaseSourcePermission(Uri.parse(source));
             render();
         });

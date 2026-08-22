@@ -43,7 +43,7 @@ Only install APKs attached to this repository's releases. Source archives are no
 - Runs only on Wi-Fi. Android schedules a run when Wi-Fi reconnects and once a day while it stays connected; **Back up now** starts a foreground backup immediately.
 - Uploads new files and replaces changed cloud copies under `/my-files/SpareNotes`.
 - Never deletes a local file or a Proton Drive file. Removing a source or deleting a local file leaves its existing cloud copy untouched.
-- Stores a SHA-256 content fingerprint after each bounded upload batch for fast local checks. If that local history is lost, Proton's content digest still skips unchanged remote files.
+- Sends every selected file through Proton's upload reconciliation. Proton's content digest skips unchanged remote files, while missing or changed remote copies are repaired.
 - Lets you disconnect and reconnect Proton Drive without clearing app data or changing existing cloud files.
 
 Android jobs are intentionally inexact and may be deferred while the Nomad sleeps. Active backups use a foreground service and wake lock so large transfers can finish after the screen sleeps. Android can miss a Wi-Fi disconnect while SpareNotes' process is stopped; the daily job remains the fallback.
@@ -93,7 +93,8 @@ To rebuild the ARM64 compatibility and credential wrappers with NDK 27:
 ```powershell
 $ndkClang = "$env:LOCALAPPDATA\Android\Sdk\ndk\27.0.12077973\toolchains\llvm\prebuilt\windows-x86_64\bin\aarch64-linux-android30-clang.cmd"
 & $ndkClang `
-  -O2 -fPIE -pie app\src\main\cpp\compatwrap.c `
+  -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE -pie `
+  "-Wl,-z,relro,-z,now" app\src\main\cpp\compatwrap.c `
   -o app\src\main\jniLibs\arm64-v8a\libcompatwrap.so
 & $ndkClang `
   -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE -pie `

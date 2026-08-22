@@ -9,6 +9,7 @@ import static org.junit.Assert.fail;
 import org.junit.Test;
 
 import java.lang.reflect.Modifier;
+import java.net.SocketTimeoutException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
@@ -87,5 +88,14 @@ public final class MainActivityTest {
             release.countDown();
             workers.shutdownNow();
         }
+    }
+
+    @Test
+    public void secureProxyUsesAbsoluteAuthenticationDeadline() throws Exception {
+        assertEquals(1, SecureNetworkProxy.remainingTimeoutMillis(1_000_000, 999_999));
+        try {
+            SecureNetworkProxy.remainingTimeoutMillis(1_000_000, 1_000_000);
+            fail("Expired proxy authentication was accepted");
+        } catch (SocketTimeoutException expected) {}
     }
 }

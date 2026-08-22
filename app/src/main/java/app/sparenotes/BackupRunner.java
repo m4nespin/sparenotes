@@ -8,20 +8,14 @@ import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 
-import org.json.JSONObject;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -72,7 +66,6 @@ final class BackupRunner {
         }
         status("Counting files…");
 
-        JSONObject fingerprints = SpareNotesStore.fingerprints(context);
         Counts counts = new Counts();
         try {
             counts.totalFiles = countFiles(sources);
@@ -87,8 +80,8 @@ final class BackupRunner {
                     continue;
                 }
                 File stageRoot = safeStageChild(staging, staging, sourceRoot.name);
-                Batch batch = new Batch(staging, stageRoot, fingerprints, counts);
-                stageFolder(sourceValue, sourceTree, sourceRoot.id, stageRoot, "", batch,
+                Batch batch = new Batch(staging, stageRoot, counts);
+                stageFolder(sourceTree, sourceRoot.id, stageRoot, "", batch,
                         new HashSet<>(), 0);
                 flush(batch);
             }
@@ -144,7 +137,7 @@ final class BackupRunner {
         }
     }
 
-    private void stageFolder(String sourceValue, Uri sourceTree, String sourceFolderId,
+    private void stageFolder(Uri sourceTree, String sourceFolderId,
                              File stageFolder, String relativePath, Batch batch,
                              Set<String> ancestors, int depth) throws Exception {
         enterFolder(ancestors, sourceFolderId, depth);
@@ -158,7 +151,7 @@ final class BackupRunner {
                 requireUniqueDocumentName(usedNames, child.name);
                 String path = relativePath.isEmpty() ? child.name : relativePath + "/" + child.name;
                 if (child.directory()) {
-                    stageFolder(sourceValue, sourceTree, child.id,
+                    stageFolder(sourceTree, child.id,
                             safeStageChild(batch.staging, stageFolder, child.name), path, batch,
                             ancestors, depth + 1);
                     continue;
@@ -168,21 +161,14 @@ final class BackupRunner {
                     throw new IllegalStateException("Cannot stage " + path);
                 }
                 File target = safeStageChild(batch.staging, stageFolder, child.name);
-                String fingerprint;
                 try (InputStream input = context.getContentResolver().openInputStream(documentUri(sourceTree, child.id));
                      FileOutputStream output = new FileOutputStream(target)) {
                     if (input == null) throw new IllegalStateException("Cannot read " + path);
-                    fingerprint = copyAndFingerprint(input, output, stopped);
+                    copy(input, output, stopped);
                 }
-                String key = SpareNotesStore.fingerprintKey(sourceValue, path);
-                if (fingerprint.equals(batch.fingerprints.optString(key, null))) {
-                    if (!target.delete()) throw new IOException("Cannot clear unchanged staged file: " + path);
-                    batch.counts.skipped++;
-                    continue;
-                }
-                batch.pending.put(key, fingerprint);
+                batch.files++;
                 batch.bytes += target.length();
-                if (shouldFlush(batch.bytes, batch.pending.size())) flush(batch);
+                if (shouldFlush(batch.bytes, batch.files)) flush(batch);
             }
         } finally {
             ancestors.remove(sourceFolderId);
@@ -196,14 +182,8 @@ final class BackupRunner {
         if (!ancestors.add(documentId)) throw new SecurityException("Backup folder cycle detected");
     }
 
-    static String copyAndFingerprint(InputStream input, OutputStream output,
-                                     BooleanSupplier stopped) throws IOException, InterruptedException {
-        MessageDigest digest;
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException error) {
-            throw new IllegalStateException("SHA-256 unavailable", error);
-        }
+    static void copy(InputStream input, OutputStream output,
+                     BooleanSupplier stopped) throws IOException, InterruptedException {
         byte[] buffer = new byte[64 * 1024];
         long bytes = 0;
         int read;
@@ -213,16 +193,12 @@ final class BackupRunner {
             }
             bytes += read;
             if (bytes > MAX_FILE_BYTES) throw new IOException("File exceeds 512 MiB limit");
-            digest.update(buffer, 0, read);
             output.write(buffer, 0, read);
         }
-        StringBuilder result = new StringBuilder("sha256:");
-        for (byte value : digest.digest()) result.append(String.format("%02x", value & 0xff));
-        return result.toString();
     }
 
     private void flush(Batch batch) throws Exception {
-        if (batch.pending.isEmpty()) return;
+        if (batch.files == 0) return;
         checkStopped();
         ensureRemoteFolder();
         status(batch.counts.progress());
@@ -236,14 +212,10 @@ final class BackupRunner {
         checkStopped();
         if (!upload.success()) throw new IOException(uploadFailure(upload.output));
 
-        int remotelySkipped = remotelySkipped(upload.output, batch.pending.size());
-        for (Map.Entry<String, String> entry : batch.pending.entrySet()) {
-            batch.fingerprints.put(entry.getKey(), entry.getValue());
-        }
-        SpareNotesStore.fingerprints(context, batch.fingerprints);
-        batch.counts.uploaded += batch.pending.size() - remotelySkipped;
+        int remotelySkipped = remotelySkipped(upload.output, batch.files);
+        batch.counts.uploaded += batch.files - remotelySkipped;
         batch.counts.skipped += remotelySkipped;
-        batch.pending.clear();
+        batch.files = 0;
         batch.bytes = 0;
         deleteRecursively(batch.root);
         status(batch.counts.progress());
@@ -426,15 +398,13 @@ final class BackupRunner {
     private static final class Batch {
         final File staging;
         final File root;
-        final JSONObject fingerprints;
         final Counts counts;
-        final Map<String, String> pending = new LinkedHashMap<>();
+        int files;
         long bytes;
 
-        Batch(File staging, File root, JSONObject fingerprints, Counts counts) {
+        Batch(File staging, File root, Counts counts) {
             this.staging = staging;
             this.root = root;
-            this.fingerprints = fingerprints;
             this.counts = counts;
         }
     }

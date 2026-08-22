@@ -75,13 +75,6 @@ public final class BackupRunnerTest {
     }
 
     @Test
-    public void plainRootMigrationUsesNewFingerprintNamespace() {
-        assertEquals("v3\ncontent://provider/tree/notes\nfolder/note.pdf",
-                SpareNotesStore.fingerprintKey(
-                        "content://provider/tree/notes", "folder/note.pdf"));
-    }
-
-    @Test
     public void batchFlushesAtEitherLimit() {
         assertFalse(BackupRunner.shouldFlush(BackupRunner.BATCH_BYTES - 1, BackupRunner.BATCH_FILES - 1));
         assertTrue(BackupRunner.shouldFlush(BackupRunner.BATCH_BYTES, 1));
@@ -109,16 +102,12 @@ public final class BackupRunnerTest {
     }
 
     @Test
-    public void fingerprintsContentNotMetadata() throws Exception {
-        ByteArrayOutputStream firstCopy = new ByteArrayOutputStream();
-        ByteArrayOutputStream secondCopy = new ByteArrayOutputStream();
-        String first = BackupRunner.copyAndFingerprint(
-                new ByteArrayInputStream("same size A".getBytes(StandardCharsets.UTF_8)), firstCopy, () -> false);
-        String second = BackupRunner.copyAndFingerprint(
-                new ByteArrayInputStream("same size B".getBytes(StandardCharsets.UTF_8)), secondCopy, () -> false);
+    public void copiesFileContentForRemoteReconciliation() throws Exception {
+        ByteArrayOutputStream copy = new ByteArrayOutputStream();
+        BackupRunner.copy(new ByteArrayInputStream(
+                "note content".getBytes(StandardCharsets.UTF_8)), copy, () -> false);
 
-        assertFalse(first.equals(second));
-        assertEquals("same size A", firstCopy.toString(StandardCharsets.UTF_8.name()));
+        assertEquals("note content", copy.toString(StandardCharsets.UTF_8.name()));
     }
 
     @Test

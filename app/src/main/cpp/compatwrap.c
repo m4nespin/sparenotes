@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ptrace.h>
+#include <sys/prctl.h>
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
@@ -15,23 +16,27 @@ int main(int argc, char **argv) {
     if (argc < 2) return 64;
     pid_t child = fork();
     if (child == 0) {
+        if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == -1) {
+            fprintf(stderr, "compatwrap: NO_NEW_PRIVS: %s\n", strerror(errno));
+            return 65;
+        }
         if (ptrace(PTRACE_TRACEME, 0, 0, 0) == -1) {
             fprintf(stderr, "compatwrap: TRACEME: %s\n", strerror(errno));
-            return 65;
+            return 66;
         }
         raise(SIGSTOP);
         execv(argv[1], &argv[1]);
         fprintf(stderr, "compatwrap: exec: %s\n", strerror(errno));
-        return 66;
+        return 67;
     }
-    if (child < 0) return 67;
+    if (child < 0) return 68;
     int status;
-    if (waitpid(child, &status, 0) == -1) return 68;
+    if (waitpid(child, &status, 0) == -1) return 69;
     ptrace(PTRACE_SETOPTIONS, child, 0, PTRACE_O_TRACESYSGOOD | PTRACE_O_TRACEFORK);
     ptrace(PTRACE_SYSCALL, child, 0, 0);
     for (;;) {
         pid_t stopped = waitpid(-1, &status, __WALL);
-        if (stopped == -1) return 69;
+        if (stopped == -1) return 70;
         if (WIFEXITED(status)) {
             if (stopped == child) return WEXITSTATUS(status);
             continue;

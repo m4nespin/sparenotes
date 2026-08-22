@@ -128,6 +128,7 @@ final class CliRunner {
                     + environment.getOrDefault("PATH", "/system/bin"));
             environment.put("PROTON_DRIVE_CREDENTIALS_STORE", "pass");
             environment.put("PROTON_DRIVE_LOG_LEVEL", "WARNING");
+            environment.put("BUN_JSC_useJIT", "0");
             environment.put("SPARENOTES_VAULT_SOCKET", bridge.socketName());
             environment.put("HTTP_PROXY", proxy.proxyUrl());
             environment.put("HTTPS_PROXY", proxy.proxyUrl());

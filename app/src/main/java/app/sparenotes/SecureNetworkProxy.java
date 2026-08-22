@@ -3,6 +3,7 @@ package app.sparenotes;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -11,6 +12,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.Locale;
@@ -25,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 
 final class SecureNetworkProxy implements AutoCloseable {
     private static final int MAX_HEADER_BYTES = 16 * 1024;
+    private static final long HEADER_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(2);
     // Proton CLI can upload five files with five blocks in flight per file.
     static final int MAX_CLIENTS = 32;
 
@@ -39,8 +42,15 @@ final class SecureNetworkProxy implements AutoCloseable {
 
     SecureNetworkProxy(Context context) throws Exception {
         ConnectivityManager connectivity = context.getSystemService(ConnectivityManager.class);
-        network = connectivity.getActiveNetwork();
-        if (network == null) throw new IllegalStateException("No active network");
+        Network active = connectivity.getActiveNetwork();
+        NetworkCapabilities capabilities = active == null
+                ? null : connectivity.getNetworkCapabilities(active);
+        if (capabilities == null
+                || !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                || !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            throw new IllegalStateException("Wi-Fi is not active");
+        }
+        network = active;
         String token = UUID.randomUUID().toString();
         authorization = "Basic " + Base64.getEncoder().encodeToString(
                 ("sparenotes:" + token).getBytes(StandardCharsets.UTF_8));
@@ -77,8 +87,7 @@ final class SecureNetworkProxy implements AutoCloseable {
     private void handle(Socket client) {
         Socket upstream = null;
         try {
-            client.setSoTimeout(15_000);
-            String header = readHeader(client.getInputStream());
+            String header = readHeader(client);
             Target target = parseTarget(header, authorization);
             if (target == null) {
                 client.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"
@@ -153,10 +162,13 @@ final class SecureNetworkProxy implements AutoCloseable {
         return new Target(host, port);
     }
 
-    private static String readHeader(InputStream input) throws Exception {
+    private static String readHeader(Socket socket) throws Exception {
+        InputStream input = socket.getInputStream();
+        long deadline = System.nanoTime() + HEADER_TIMEOUT_NANOS;
         ByteArrayOutputStream value = new ByteArrayOutputStream();
         int state = 0;
         while (value.size() < MAX_HEADER_BYTES) {
+            socket.setSoTimeout(remainingTimeoutMillis(deadline, System.nanoTime()));
             int next = input.read();
             if (next == -1) throw new IllegalStateException("Proxy request ended early");
             value.write(next);
@@ -166,6 +178,13 @@ final class SecureNetworkProxy implements AutoCloseable {
             if (state == 4) return value.toString(StandardCharsets.US_ASCII.name());
         }
         throw new IllegalStateException("Proxy request header is too large");
+    }
+
+    static int remainingTimeoutMillis(long deadlineNanos, long nowNanos)
+            throws SocketTimeoutException {
+        long remaining = deadlineNanos - nowNanos;
+        if (remaining <= 0) throw new SocketTimeoutException("Proxy authentication timed out");
+        return (int) Math.max(1, TimeUnit.NANOSECONDS.toMillis(remaining));
     }
 
     static ExecutorService newWorkerPool() {
