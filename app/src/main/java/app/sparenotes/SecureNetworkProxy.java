@@ -91,7 +91,7 @@ final class SecureNetworkProxy implements AutoCloseable {
                         .getBytes(StandardCharsets.US_ASCII));
                 return;
             }
-            upstream = connect(host);
+            upstream = network.getSocketFactory().createSocket(host, 443);
             sockets.add(upstream);
             client.setSoTimeout(0);
             client.getOutputStream().write(
@@ -114,10 +114,6 @@ final class SecureNetworkProxy implements AutoCloseable {
             close(upstream);
             close(client);
         }
-    }
-
-    private Socket connect(String host) throws Exception {
-        return network.getSocketFactory().createSocket(host, 443);
     }
 
     static String parseTarget(String header, String requiredAuthorization) {
