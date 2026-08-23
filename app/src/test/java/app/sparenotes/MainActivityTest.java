@@ -3,8 +3,8 @@ package app.sparenotes;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 import org.junit.Test;
 
@@ -75,10 +75,7 @@ public final class MainActivityTest {
                     }
                 });
             }
-            try {
-                workers.execute(() -> {});
-                fail("Worker pool accepted more than its client limit");
-            } catch (RejectedExecutionException expected) {}
+            assertThrows(RejectedExecutionException.class, () -> workers.execute(() -> {}));
         } finally {
             release.countDown();
             workers.shutdownNow();
@@ -88,9 +85,7 @@ public final class MainActivityTest {
     @Test
     public void secureProxyUsesAbsoluteAuthenticationDeadline() throws Exception {
         assertEquals(1, SecureNetworkProxy.remainingTimeoutMillis(1_000_000, 999_999));
-        try {
-            SecureNetworkProxy.remainingTimeoutMillis(1_000_000, 1_000_000);
-            fail("Expired proxy authentication was accepted");
-        } catch (SocketTimeoutException expected) {}
+        assertThrows(SocketTimeoutException.class,
+                () -> SecureNetworkProxy.remainingTimeoutMillis(1_000_000, 1_000_000));
     }
 }

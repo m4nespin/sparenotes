@@ -2,8 +2,8 @@ package app.sparenotes;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -34,12 +34,8 @@ public final class BackupRunnerTest {
     public void stageChildRejectsTraversalName() throws Exception {
         File root = temporary.newFolder("staging");
 
-        try {
-            BackupRunner.safeStageChild(root, root, "..");
-            fail("Expected traversal name to be rejected");
-        } catch (SecurityException expected) {
-            // Expected.
-        }
+        assertThrows(SecurityException.class,
+                () -> BackupRunner.safeStageChild(root, root, ".."));
     }
 
     @Test
@@ -47,24 +43,16 @@ public final class BackupRunnerTest {
         File root = temporary.newFolder("staging");
         File outside = temporary.newFolder("outside");
 
-        try {
-            BackupRunner.safeStageChild(root, outside, "session.json");
-            fail("Expected escaped parent to be rejected");
-        } catch (SecurityException expected) {
-            // Expected.
-        }
+        assertThrows(SecurityException.class,
+                () -> BackupRunner.safeStageChild(root, outside, "session.json"));
     }
 
     @Test
     public void rejectsDuplicateDocumentNamesBeforeStaging() {
         Set<String> names = new HashSet<>();
         BackupRunner.requireUniqueDocumentName(names, "note.pdf");
-        try {
-            BackupRunner.requireUniqueDocumentName(names, "note.pdf");
-            fail("Expected duplicate document name to be rejected");
-        } catch (SecurityException expected) {
-            // Expected.
-        }
+        assertThrows(SecurityException.class,
+                () -> BackupRunner.requireUniqueDocumentName(names, "note.pdf"));
     }
 
     @Test
@@ -100,17 +88,10 @@ public final class BackupRunnerTest {
 
     @Test
     public void rejectsFailedOrIncompleteTransferSummary() throws Exception {
-        try {
-            BackupRunner.remotelySkipped(
-                    "{\"transferredItems\":8,\"skippedItems\":0,\"failedItems\":1}", 9);
-            fail("Expected failed transfer summary to be rejected");
-        } catch (IOException expected) {}
-
-        try {
-            BackupRunner.remotelySkipped(
-                    "{\"transferredItems\":8,\"skippedItems\":0,\"failedItems\":0}", 9);
-            fail("Expected incomplete transfer summary to be rejected");
-        } catch (IOException expected) {}
+        assertThrows(IOException.class, () -> BackupRunner.remotelySkipped(
+                "{\"transferredItems\":8,\"skippedItems\":0,\"failedItems\":1}", 9));
+        assertThrows(IOException.class, () -> BackupRunner.remotelySkipped(
+                "{\"transferredItems\":8,\"skippedItems\":0,\"failedItems\":0}", 9));
     }
 
     @Test
@@ -134,19 +115,10 @@ public final class BackupRunnerTest {
     public void rejectsFolderCyclesAndUnsafeDepth() {
         Set<String> ancestors = new HashSet<>();
         BackupRunner.enterFolder(ancestors, "root", 0);
-        try {
-            BackupRunner.enterFolder(ancestors, "root", 1);
-            fail("Expected folder cycle to be rejected");
-        } catch (SecurityException expected) {
-            // Expected.
-        }
-
-        try {
-            BackupRunner.enterFolder(new HashSet<>(), "deep", BackupRunner.MAX_DEPTH + 1);
-            fail("Expected unsafe nesting to be rejected");
-        } catch (SecurityException expected) {
-            // Expected.
-        }
+        assertThrows(SecurityException.class,
+                () -> BackupRunner.enterFolder(ancestors, "root", 1));
+        assertThrows(SecurityException.class,
+                () -> BackupRunner.enterFolder(new HashSet<>(), "deep", BackupRunner.MAX_DEPTH + 1));
     }
 
     @Test
