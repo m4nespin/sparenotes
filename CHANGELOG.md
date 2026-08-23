@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.0.5
+
+- Simplify backup cancellation, temporary staging, network handling, and runtime setup.
+
 ## 1.0.4
 
 - Fix Proton connections on IPv6-capable devices by binding the local proxy to IPv4.
