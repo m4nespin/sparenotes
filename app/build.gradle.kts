@@ -46,7 +46,6 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            isDebuggable = false
             signingConfig = signingConfigs.findByName("release")
         }
     }
