@@ -72,11 +72,13 @@ final class BackupRunner {
             status("Backup failed: cannot create staging folder");
             return;
         }
-        status("Preparing files…");
+        status("Counting files…");
 
         Counts counts = new Counts();
         Set<String> rootNames = new HashSet<>();
         try {
+            counts.totalFiles = countFiles(sources);
+            status(counts.progress());
             for (String sourceValue : sources) {
                 checkStopped();
                 Uri sourceTree = Uri.parse(sourceValue);
@@ -103,6 +105,44 @@ final class BackupRunner {
             status("Backup failed: " + failureMessage(error));
         } finally {
             deleteRecursively(staging);
+        }
+    }
+
+    private int countFiles(Set<String> sources) throws Exception {
+        Counts counts = new Counts();
+        Set<String> rootNames = new HashSet<>();
+        for (String sourceValue : sources) {
+            checkStopped();
+            Uri sourceTree = Uri.parse(sourceValue);
+            Doc sourceRoot = readDocument(DocumentsContract.buildDocumentUriUsingTree(
+                    sourceTree, DocumentsContract.getTreeDocumentId(sourceTree)));
+            if (sourceRoot != null) {
+                requireUniqueDocumentName(rootNames, sourceRoot.name);
+                countFolder(sourceTree, sourceRoot.id, counts, new HashSet<>(), 0);
+            }
+        }
+        return counts.totalFiles;
+    }
+
+    private void countFolder(Uri sourceTree, String sourceFolderId, Counts counts,
+                             Set<String> ancestors, int depth) throws Exception {
+        enterFolder(ancestors, sourceFolderId, depth);
+        Set<String> usedNames = new HashSet<>();
+        try {
+            for (Doc child : children(sourceTree, sourceFolderId)) {
+                checkStopped();
+                if (++counts.documents > MAX_DOCUMENTS) {
+                    throw new SecurityException("Backup contains too many documents");
+                }
+                requireUniqueDocumentName(usedNames, child.name);
+                if (child.directory()) {
+                    countFolder(sourceTree, child.id, counts, ancestors, depth + 1);
+                } else {
+                    counts.totalFiles++;
+                }
+            }
+        } finally {
+            ancestors.remove(sourceFolderId);
         }
     }
 
@@ -241,6 +281,10 @@ final class BackupRunner {
                 .replace("\\t", " ")
                 .replace("\\\"", "\"")
                 .replace("\\\\", "\\");
+    }
+
+    static int remainingFiles(int total, int uploaded, int skipped) {
+        return Math.max(0, total - uploaded - skipped);
     }
 
     static String failureMessage(Exception error) {
@@ -397,10 +441,12 @@ final class BackupRunner {
         int skipped;
         int failed;
         int documents;
+        int totalFiles;
         String problem;
 
         String progress() {
-            return uploaded + " uploaded, " + skipped + " unchanged";
+            return uploaded + " uploaded, "
+                    + remainingFiles(totalFiles, uploaded, skipped) + " left";
         }
 
         String summary() {

@@ -5,6 +5,7 @@
 ## 1.0.4
 
 - Fix Proton connections on IPv6-capable devices by binding the local proxy to IPv4.
+- Restore remaining-file progress during backups.
 
 ## 1.0.3
 
