@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Count staged folders when validating Proton transfer summaries.
+
 ## 1.0.1
 
 - Reject failed or incomplete Proton upload summaries instead of reporting false success.

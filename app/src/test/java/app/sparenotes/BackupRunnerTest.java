@@ -88,6 +88,17 @@ public final class BackupRunnerTest {
     }
 
     @Test
+    public void transferSummaryCandidatesIncludeStagedDirectories() throws Exception {
+        File root = temporary.newFolder("batch-root");
+        assertTrue(new File(root, "nested/deeper").mkdirs());
+        int candidates = BackupRunner.transferCandidates(root, 3);
+
+        assertEquals(6, candidates);
+        assertEquals(2, BackupRunner.remotelySkipped(
+                "{\"transferredItems\":4,\"skippedItems\":2,\"failedItems\":0}", candidates));
+    }
+
+    @Test
     public void rejectsFailedOrIncompleteTransferSummary() throws Exception {
         try {
             BackupRunner.remotelySkipped(

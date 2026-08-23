@@ -214,7 +214,8 @@ final class BackupRunner {
         checkStopped();
         if (!upload.success()) throw new IOException(uploadFailure(upload.output));
 
-        int remotelySkipped = remotelySkipped(upload.output, batch.files);
+        int remotelySkipped = remotelySkipped(
+                upload.output, transferCandidates(batch.root, batch.files));
         batch.counts.uploaded += batch.files - remotelySkipped;
         batch.counts.skipped += remotelySkipped;
         batch.files = 0;
@@ -225,6 +226,20 @@ final class BackupRunner {
 
     static boolean shouldFlush(long bytes, int files) {
         return bytes >= BATCH_BYTES || files >= BATCH_FILES;
+    }
+
+    static int transferCandidates(File root, int files) throws IOException {
+        return files + stagedDirectories(root);
+    }
+
+    private static int stagedDirectories(File directory) throws IOException {
+        File[] children = directory.listFiles();
+        if (children == null) throw new IOException("Cannot inspect staged folder");
+        int directories = 1;
+        for (File child : children) {
+            if (child.isDirectory()) directories += stagedDirectories(child);
+        }
+        return directories;
     }
 
     static int remotelySkipped(String summary, int candidates) throws IOException {
