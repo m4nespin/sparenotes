@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.0.3
+
+- Simplify backup batching, runtime setup, credential handling, and network proxy implementation.
+
 ## 1.0.2
 
 - Count staged folders when validating Proton transfer summaries.
