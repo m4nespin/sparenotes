@@ -20,7 +20,6 @@ public final class BackupForegroundService extends Service {
     private static final long SIX_HOURS = 6L * 60L * 60L * 1000L;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
-    private volatile boolean stopped;
     private boolean running;
     private PowerManager.WakeLock wakeLock;
 
@@ -60,13 +59,12 @@ public final class BackupForegroundService extends Service {
         if (running) return START_NOT_STICKY;
 
         running = true;
-        stopped = false;
         PowerManager power = getSystemService(PowerManager.class);
         wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SpareNotes:backup");
         wakeLock.acquire(SIX_HOURS);
         executor.execute(() -> {
             try {
-                new BackupRunner(this, () -> stopped, this::showNotification).run();
+                new BackupRunner(this, this::showNotification).run();
             } finally {
                 SpareNotesStore.prefs(this).edit()
                         .putBoolean(SpareNotesStore.BACKUP_RUNNING, false)
@@ -95,7 +93,6 @@ public final class BackupForegroundService extends Service {
 
     @Override
     public void onDestroy() {
-        stopped = true;
         SpareNotesStore.prefs(this).edit()
                 .putBoolean(SpareNotesStore.BACKUP_RUNNING, false)
                 .apply();

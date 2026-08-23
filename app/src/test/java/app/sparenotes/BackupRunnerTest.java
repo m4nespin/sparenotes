@@ -95,14 +95,6 @@ public final class BackupRunnerTest {
     }
 
     @Test
-    public void reportsFirstUploadFailureInsteadOfSummaryCount() {
-        assertEquals("NetworkError: fetch failed", BackupRunner.uploadFailure(
-                "{\"failedItems\":12,\"failures\":[{\"name\":\"note.pdf\","
-                        + "\"error\":\"NetworkError: fetch failed\"}]}\n"
-                        + "12 item(s) failed to upload"));
-    }
-
-    @Test
     public void remainingFilesExcludeUploadsAndSkips() {
         assertEquals(5, BackupRunner.remainingFiles(12, 4, 3));
         assertEquals(0, BackupRunner.remainingFiles(12, 13, 0));
@@ -112,9 +104,20 @@ public final class BackupRunnerTest {
     public void copiesFileContentForRemoteReconciliation() throws Exception {
         ByteArrayOutputStream copy = new ByteArrayOutputStream();
         BackupRunner.copy(new ByteArrayInputStream(
-                "note content".getBytes(StandardCharsets.UTF_8)), copy, () -> false);
+                "note content".getBytes(StandardCharsets.UTF_8)), copy);
 
         assertEquals("note content", copy.toString(StandardCharsets.UTF_8.name()));
+    }
+
+    @Test
+    public void interruptedCopyStops() {
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(InterruptedException.class, () -> BackupRunner.copy(
+                    new ByteArrayInputStream(new byte[]{1}), new ByteArrayOutputStream()));
+        } finally {
+            Thread.interrupted();
+        }
     }
 
     @Test
@@ -127,15 +130,4 @@ public final class BackupRunnerTest {
                 () -> BackupRunner.enterFolder(new HashSet<>(), "deep", BackupRunner.MAX_DEPTH + 1));
     }
 
-    @Test
-    public void turnsCommonFailuresIntoRecoveryInstructions() {
-        assertEquals("Proton session expired. Disconnect and reconnect Proton Drive.",
-                BackupRunner.failureMessage(new IOException("401 Unauthorized")));
-        assertEquals("Proton Drive unavailable. Check Wi-Fi and try again.",
-                BackupRunner.failureMessage(new IOException("NetworkError: fetch failed")));
-        assertEquals("Source folder permission lost. Remove and add it again.",
-                BackupRunner.failureMessage(new SecurityException("Permission Denial")));
-        assertEquals("File exceeds 512 MiB limit: archive.zip",
-                BackupRunner.failureMessage(new IOException("File exceeds 512 MiB limit: archive.zip")));
-    }
 }

@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -34,8 +33,6 @@ final class BackupRunner {
     private static final Pattern TRANSFERRED_ITEMS = Pattern.compile("\\\"transferredItems\\\"\\s*:\\s*(\\d+)");
     private static final Pattern SKIPPED_ITEMS = Pattern.compile("\\\"skippedItems\\\"\\s*:\\s*(\\d+)");
     private static final Pattern FAILED_ITEMS = Pattern.compile("\\\"failedItems\\\"\\s*:\\s*(\\d+)");
-    private static final Pattern FAILURE_ERROR = Pattern.compile(
-            "\\\"error\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)\\\"");
     private static final String[] DOCUMENT_PROJECTION = {
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
@@ -44,13 +41,11 @@ final class BackupRunner {
     };
 
     private final Context context;
-    private final BooleanSupplier stopped;
     private final Consumer<String> progress;
     private boolean remoteReady;
 
-    BackupRunner(Context context, BooleanSupplier stopped, Consumer<String> progress) {
+    BackupRunner(Context context, Consumer<String> progress) {
         this.context = context;
-        this.stopped = stopped;
         this.progress = progress;
     }
 
@@ -102,7 +97,9 @@ final class BackupRunner {
             Thread.currentThread().interrupt();
             status("Backup stopped");
         } catch (Exception error) {
-            status("Backup failed: " + failureMessage(error));
+            String message = error.getMessage();
+            status("Backup failed: " + (message == null || message.trim().isEmpty()
+                    ? error.getClass().getSimpleName() : lastLine(message)));
         } finally {
             deleteRecursively(staging);
         }
@@ -174,7 +171,7 @@ final class BackupRunner {
                         DocumentsContract.buildDocumentUriUsingTree(sourceTree, child.id));
                      FileOutputStream output = new FileOutputStream(target)) {
                     if (input == null) throw new IllegalStateException("Cannot read " + path);
-                    copy(input, output, stopped);
+                    copy(input, output);
                 }
                 batch.files++;
                 batch.bytes += target.length();
@@ -192,13 +189,12 @@ final class BackupRunner {
         if (!ancestors.add(documentId)) throw new SecurityException("Backup folder cycle detected");
     }
 
-    static void copy(InputStream input, OutputStream output,
-                     BooleanSupplier stopped) throws IOException, InterruptedException {
+    static void copy(InputStream input, OutputStream output) throws IOException, InterruptedException {
         byte[] buffer = new byte[64 * 1024];
         long bytes = 0;
         int read;
         while ((read = input.read(buffer)) != -1) {
-            if (stopped.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+            if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("Backup stopped");
             }
             bytes += read;
@@ -220,7 +216,7 @@ final class BackupRunner {
                 "--skip-thumbnails",
                 batch.root.getAbsolutePath(), REMOTE_PATH);
         checkStopped();
-        if (!upload.success()) throw new IOException(uploadFailure(upload.output()));
+        if (!upload.success()) throw new IOException(lastLine(upload.output()));
 
         int remotelySkipped = remotelySkipped(
                 upload.output(), transferCandidates(batch.root, batch.files));
@@ -272,44 +268,8 @@ final class BackupRunner {
         }
     }
 
-    static String uploadFailure(String output) {
-        Matcher match = FAILURE_ERROR.matcher(output == null ? "" : output);
-        if (!match.find()) return lastLine(output);
-        return match.group(1)
-                .replace("\\n", " ")
-                .replace("\\r", " ")
-                .replace("\\t", " ")
-                .replace("\\\"", "\"")
-                .replace("\\\\", "\\");
-    }
-
     static int remainingFiles(int total, int uploaded, int skipped) {
         return Math.max(0, total - uploaded - skipped);
-    }
-
-    static String failureMessage(Exception error) {
-        String message = error.getMessage() == null
-                ? error.getClass().getSimpleName() : error.getMessage();
-        String lower = message.toLowerCase(java.util.Locale.ROOT);
-        if (lower.contains("unauthorized") || lower.contains("not authenticated")
-                || lower.contains("not logged in") || lower.contains("authentication required")
-                || lower.contains("invalid refresh token") || lower.contains("401")) {
-            return "Proton session expired. Disconnect and reconnect Proton Drive.";
-        }
-        if (lower.contains("networkerror") || lower.contains("fetch failed")
-                || lower.contains("timed out") || lower.contains("connection refused")
-                || lower.contains("unable to resolve host")) {
-            return "Proton Drive unavailable. Check Wi-Fi and try again.";
-        }
-        if (lower.contains("folder is unavailable") || lower.startsWith("cannot read")) {
-            return "Source folder unavailable. Remove and add it again.";
-        }
-        if (error instanceof SecurityException
-                && !message.startsWith("Backup ") && !message.startsWith("Unsafe ")
-                && !message.startsWith("Staging ") && !message.startsWith("Document ")) {
-            return "Source folder permission lost. Remove and add it again.";
-        }
-        return message;
     }
 
     private void ensureRemoteFolder() throws IOException {
@@ -386,7 +346,7 @@ final class BackupRunner {
     }
 
     private void checkStopped() throws InterruptedException {
-        if (stopped.getAsBoolean() || Thread.currentThread().isInterrupted()) {
+        if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedException("Backup stopped");
         }
     }
