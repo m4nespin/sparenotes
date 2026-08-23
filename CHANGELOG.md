@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.0.2
+
 - Count staged folders when validating Proton transfer summaries.
 
 ## 1.0.1
