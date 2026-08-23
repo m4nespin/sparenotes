@@ -54,7 +54,7 @@ final class SecureNetworkProxy implements AutoCloseable {
         String token = UUID.randomUUID().toString();
         authorization = "Basic " + Base64.getEncoder().encodeToString(
                 ("sparenotes:" + token).getBytes(StandardCharsets.UTF_8));
-        server = new ServerSocket(0, 16, ipv4Loopback());
+        server = new ServerSocket(0, 16, InetAddress.getByAddress(new byte[]{127, 0, 0, 1}));
         proxyUrl = "http://sparenotes:" + token + "@127.0.0.1:" + server.getLocalPort();
         acceptThread = new Thread(this::accept, "SpareNotes-proxy");
         acceptThread.setDaemon(true);
@@ -63,10 +63,6 @@ final class SecureNetworkProxy implements AutoCloseable {
 
     String proxyUrl() {
         return proxyUrl;
-    }
-
-    static InetAddress ipv4Loopback() throws Exception {
-        return InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
     }
 
     private void accept() {

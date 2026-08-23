@@ -268,10 +268,6 @@ final class BackupRunner {
         }
     }
 
-    static int remainingFiles(int total, int uploaded, int skipped) {
-        return Math.max(0, total - uploaded - skipped);
-    }
-
     private void ensureRemoteFolder() throws IOException {
         if (remoteReady) return;
         CliRunner.Result info = CliRunner.authenticated(context, "filesystem", "info", REMOTE_PATH);
@@ -406,7 +402,7 @@ final class BackupRunner {
 
         String progress() {
             return uploaded + " uploaded, "
-                    + remainingFiles(totalFiles, uploaded, skipped) + " left";
+                    + Math.max(0, totalFiles - uploaded - skipped) + " left";
         }
 
         String summary() {

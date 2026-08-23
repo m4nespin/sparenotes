@@ -62,11 +62,6 @@ public final class MainActivityTest {
     }
 
     @Test
-    public void secureProxyListensOnAdvertisedIpv4Loopback() throws Exception {
-        assertEquals("127.0.0.1", SecureNetworkProxy.ipv4Loopback().getHostAddress());
-    }
-
-    @Test
     public void secureProxyRejectsConnectionsBeyondWorkerLimit() throws Exception {
         ExecutorService workers = SecureNetworkProxy.newWorkerPool();
         CountDownLatch release = new CountDownLatch(1);
