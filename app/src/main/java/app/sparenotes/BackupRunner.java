@@ -36,6 +36,12 @@ final class BackupRunner {
     private static final Pattern FAILED_ITEMS = Pattern.compile("\\\"failedItems\\\"\\s*:\\s*(\\d+)");
     private static final Pattern FAILURE_ERROR = Pattern.compile(
             "\\\"error\\\"\\s*:\\s*\\\"((?:\\\\.|[^\\\"\\\\])*)\\\"");
+    private static final String[] DOCUMENT_PROJECTION = {
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE
+    };
 
     private final Context context;
     private final BooleanSupplier stopped;
@@ -278,13 +284,8 @@ final class BackupRunner {
     private List<Doc> children(Uri tree, String parentId) {
         List<Doc> result = new ArrayList<>();
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId);
-        String[] projection = {
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE
-        };
-        try (Cursor cursor = context.getContentResolver().query(children, projection, null, null, null)) {
+        try (Cursor cursor = context.getContentResolver().query(
+                children, DOCUMENT_PROJECTION, null, null, null)) {
             if (cursor == null) throw new IllegalStateException("Folder is unavailable");
             while (cursor.moveToNext()) {
                 if (result.size() >= MAX_DOCUMENTS) {
@@ -298,13 +299,8 @@ final class BackupRunner {
     }
 
     private Doc readDocument(Uri document) {
-        String[] projection = {
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE
-        };
-        try (Cursor cursor = context.getContentResolver().query(document, projection, null, null, null)) {
+        try (Cursor cursor = context.getContentResolver().query(
+                document, DOCUMENT_PROJECTION, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 return new Doc(cursor.getString(0), cursor.getString(1), cursor.getString(2),
                         cursor.isNull(3) ? 0 : cursor.getLong(3));
@@ -386,17 +382,9 @@ final class BackupRunner {
         }
     }
 
-    private static final class Doc {
-        final String id;
-        final String name;
-        final String mime;
-        final long size;
-
-        Doc(String id, String name, String mime, long size) {
-            this.id = id;
-            this.name = name == null ? "unnamed" : name;
-            this.mime = mime;
-            this.size = size;
+    private record Doc(String id, String name, String mime, long size) {
+        Doc {
+            if (name == null) name = "unnamed";
         }
 
         boolean directory() {

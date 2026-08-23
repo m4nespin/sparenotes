@@ -4,10 +4,10 @@ import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.os.FileUtils;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
@@ -196,14 +196,7 @@ final class SecureNetworkProxy implements AutoCloseable {
 
     private static void pipe(Socket inputSocket, Socket outputSocket) {
         try {
-            InputStream input = inputSocket.getInputStream();
-            OutputStream output = outputSocket.getOutputStream();
-            byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = input.read(buffer)) != -1) {
-                output.write(buffer, 0, read);
-                output.flush();
-            }
+            FileUtils.copy(inputSocket.getInputStream(), outputSocket.getOutputStream());
         } catch (Exception ignored) {}
     }
 
