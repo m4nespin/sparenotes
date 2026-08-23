@@ -5,11 +5,11 @@ import android.content.Context;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -19,11 +19,9 @@ import java.util.function.Consumer;
 final class CliRunner {
     private static final String RUNTIME_VERSION = "2";
     private static final String[] RUNTIME_FILES = {
-            "libc.musl-aarch64.so.1",
             "libgcc_s.so.1",
             "libstdc++.so.6",
-            "ca-certificates.crt",
-            "resolv.conf"
+            "ca-certificates.crt"
     };
     private static volatile Process activeProcess;
 
@@ -157,11 +155,8 @@ final class CliRunner {
     }
 
     private static void copyAsset(Context context, String asset, File destination) {
-        try (InputStream input = context.getAssets().open(asset);
-             FileOutputStream output = new FileOutputStream(destination)) {
-            byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+        try (InputStream input = context.getAssets().open(asset)) {
+            Files.copy(input, destination.toPath(), StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception error) {
             throw new IllegalStateException("Could not install SpareNotes runtime", error);
         }

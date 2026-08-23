@@ -74,7 +74,8 @@ final class BackupRunner {
             for (String sourceValue : sources) {
                 checkStopped();
                 Uri sourceTree = Uri.parse(sourceValue);
-                Doc sourceRoot = readDocument(rootDocument(sourceTree));
+                Doc sourceRoot = readDocument(DocumentsContract.buildDocumentUriUsingTree(
+                        sourceTree, DocumentsContract.getTreeDocumentId(sourceTree)));
                 if (sourceRoot == null) {
                     counts.failed++;
                     counts.problem = "Source folder unavailable. Remove and add it again.";
@@ -123,7 +124,8 @@ final class BackupRunner {
                     throw new IllegalStateException("Cannot stage " + path);
                 }
                 File target = safeStageChild(batch.staging, stageFolder, child.name);
-                try (InputStream input = context.getContentResolver().openInputStream(documentUri(sourceTree, child.id));
+                try (InputStream input = context.getContentResolver().openInputStream(
+                        DocumentsContract.buildDocumentUriUsingTree(sourceTree, child.id));
                      FileOutputStream output = new FileOutputStream(target)) {
                     if (input == null) throw new IllegalStateException("Cannot read " + path);
                     copy(input, output, stopped);
@@ -311,14 +313,6 @@ final class BackupRunner {
             throw error;
         } catch (RuntimeException ignored) {}
         return null;
-    }
-
-    private Uri rootDocument(Uri tree) {
-        return DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-    }
-
-    private Uri documentUri(Uri tree, String id) {
-        return DocumentsContract.buildDocumentUriUsingTree(tree, id);
     }
 
     static void requireUniqueDocumentName(Set<String> usedNames, String name) {

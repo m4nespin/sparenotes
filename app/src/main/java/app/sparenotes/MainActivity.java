@@ -288,7 +288,7 @@ public final class MainActivity extends Activity {
         TextView name = text(displayName(Uri.parse(source)), 16);
         row.addView(name, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         Button remove = new Button(this);
-        remove.setText(R.string.remove);
+        remove.setText("Remove");
         remove.setOnClickListener(v -> {
             SpareNotesStore.removeSource(this, source);
             releaseSourcePermission(Uri.parse(source));

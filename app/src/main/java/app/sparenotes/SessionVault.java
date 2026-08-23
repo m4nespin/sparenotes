@@ -8,7 +8,6 @@ import android.os.Process;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 
-import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
@@ -102,13 +101,11 @@ final class SessionVault {
             if (ivLength < 12 || ivLength > 32) throw new IllegalStateException("Invalid session data");
             byte[] iv = new byte[ivLength];
             input.readFully(iv);
-            ByteArrayOutputStream payloadOutput = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8 * 1024];
-            int read;
-            while ((read = input.read(buffer)) != -1) payloadOutput.write(buffer, 0, read);
+            byte[] ciphertext = new byte[(int) file.length() - Integer.BYTES - ivLength];
+            input.readFully(ciphertext);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128, iv));
-            byte[] value = cipher.doFinal(payloadOutput.toByteArray());
+            byte[] value = cipher.doFinal(ciphertext);
             if (value.length > MAX_SESSION_BYTES) throw new IllegalStateException("Invalid Proton session size");
             return value;
         }
@@ -171,7 +168,7 @@ final class SessionVault {
                 try (LocalSocket socket = server.accept()) {
                     if (closed) continue;
                     socket.setSoTimeout(BRIDGE_TIMEOUT_MS);
-                    if (!trustedPeer(socket.getPeerCredentials().getUid(), Process.myUid())) {
+                    if (socket.getPeerCredentials().getUid() != Process.myUid()) {
                         android.util.Log.w("SpareNotes", "Rejected untrusted session bridge peer");
                         continue;
                     }
@@ -180,10 +177,6 @@ final class SessionVault {
                     if (!closed) android.util.Log.e("SpareNotes", "Session bridge failed", error);
                 }
             }
-        }
-
-        static boolean trustedPeer(int peerUid, int appUid) {
-            return peerUid == appUid;
         }
 
         private void handle(LocalSocket socket) throws Exception {

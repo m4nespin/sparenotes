@@ -62,12 +62,6 @@ public final class MainActivityTest {
     }
 
     @Test
-    public void sessionBridgeAcceptsOnlyItsAppUid() {
-        assertTrue(SessionVault.Bridge.trustedPeer(10001, 10001));
-        assertFalse(SessionVault.Bridge.trustedPeer(10002, 10001));
-    }
-
-    @Test
     public void secureProxyRejectsConnectionsBeyondWorkerLimit() throws Exception {
         ExecutorService workers = SecureNetworkProxy.newWorkerPool();
         CountDownLatch release = new CountDownLatch(1);

@@ -1,5 +1,6 @@
 import java.net.URI
 import java.security.MessageDigest
+import java.util.HexFormat
 import java.util.Properties
 
 plugins {
@@ -63,9 +64,8 @@ val protonCliUrl = "https://proton.me/download/drive/cli/0.8.0/linux-arm64-musl/
 val protonCliOriginalSha512 = "FB386CAB36BC346E8BAE1F3E79EFDD14810DE748E762A2C88F384016199FF7211304CC0EC4D220C260C67B83BBE4D3A8D4DD2A2EA0E93B9FDD25C1E42F448165"
 val protonCliPatchedSha256 = "3987BB50B3B3D7AF801AC0ABAF740BCD7E188656B84BB57CF314D85D9EA6F093"
 
-fun ByteArray.digest(algorithm: String): String = MessageDigest.getInstance(algorithm)
-    .digest(this)
-    .joinToString("") { "%02X".format(it) }
+fun ByteArray.digest(algorithm: String): String = HexFormat.of().withUpperCase()
+    .formatHex(MessageDigest.getInstance(algorithm).digest(this))
 
 val prepareProtonCli by tasks.registering {
     description = "Downloads, verifies, and patches Proton Drive CLI for Android."
