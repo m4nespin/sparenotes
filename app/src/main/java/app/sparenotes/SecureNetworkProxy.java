@@ -9,7 +9,6 @@ import android.os.FileUtils;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
@@ -118,18 +117,7 @@ final class SecureNetworkProxy implements AutoCloseable {
     }
 
     private Socket connect(String host) throws Exception {
-        Exception failure = null;
-        for (InetAddress address : network.getAllByName(host)) {
-            Socket socket = network.getSocketFactory().createSocket();
-            try {
-                socket.connect(new InetSocketAddress(address, 443), 15_000);
-                return socket;
-            } catch (Exception error) {
-                failure = error;
-                close(socket);
-            }
-        }
-        throw failure == null ? new IllegalStateException("Proton host has no address") : failure;
+        return network.getSocketFactory().createSocket(host, 443);
     }
 
     static String parseTarget(String header, String requiredAuthorization) {

@@ -13,6 +13,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -61,17 +62,12 @@ final class BackupRunner {
             return;
         }
 
-        File staging = new File(context.getCacheDir(), "backup-staging");
-        deleteRecursively(staging);
-        if (!staging.mkdirs()) {
-            status("Backup failed: cannot create staging folder");
-            return;
-        }
-        status("Counting files…");
-
+        File staging = null;
         Counts counts = new Counts();
         Set<String> rootNames = new HashSet<>();
         try {
+            staging = Files.createTempDirectory(context.getCacheDir().toPath(), "backup-staging-").toFile();
+            status("Counting files…");
             counts.totalFiles = countFiles(sources);
             status(counts.progress());
             for (String sourceValue : sources) {
@@ -101,7 +97,7 @@ final class BackupRunner {
             status("Backup failed: " + (message == null || message.trim().isEmpty()
                     ? error.getClass().getSimpleName() : lastLine(message)));
         } finally {
-            deleteRecursively(staging);
+            if (staging != null) deleteRecursively(staging);
         }
     }
 

@@ -44,8 +44,6 @@ final class CliRunner {
         installPassBridge(context, runtime);
         File data = dataDirectory(context);
         data.mkdirs();
-        File resolver = new File(data, "resolv.conf");
-        if (runtimeChanged || !resolver.exists()) copyAsset(context, "runtime/resolv.conf", resolver);
         SessionVault.sealIfNeeded(context);
         if (runtimeChanged) {
             SpareNotesStore.prefs(context).edit().putString("runtime_version", RUNTIME_VERSION).commit();
