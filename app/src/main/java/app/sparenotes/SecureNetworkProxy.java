@@ -86,13 +86,13 @@ final class SecureNetworkProxy implements AutoCloseable {
         Socket upstream = null;
         try {
             String header = readHeader(client);
-            Target target = parseTarget(header, authorization);
-            if (target == null) {
+            String host = parseTarget(header, authorization);
+            if (host == null) {
                 client.getOutputStream().write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n"
                         .getBytes(StandardCharsets.US_ASCII));
                 return;
             }
-            upstream = connect(target.host(), target.port());
+            upstream = connect(host);
             sockets.add(upstream);
             client.setSoTimeout(0);
             client.getOutputStream().write(
@@ -117,12 +117,12 @@ final class SecureNetworkProxy implements AutoCloseable {
         }
     }
 
-    private Socket connect(String host, int port) throws Exception {
+    private Socket connect(String host) throws Exception {
         Exception failure = null;
         for (InetAddress address : network.getAllByName(host)) {
             Socket socket = network.getSocketFactory().createSocket();
             try {
-                socket.connect(new InetSocketAddress(address, port), 15_000);
+                socket.connect(new InetSocketAddress(address, 443), 15_000);
                 return socket;
             } catch (Exception error) {
                 failure = error;
@@ -132,7 +132,7 @@ final class SecureNetworkProxy implements AutoCloseable {
         throw failure == null ? new IllegalStateException("Proton host has no address") : failure;
     }
 
-    static Target parseTarget(String header, String requiredAuthorization) {
+    static String parseTarget(String header, String requiredAuthorization) {
         if (header == null) return null;
         String[] lines = header.split("\r\n");
         if (lines.length == 0) return null;
@@ -150,14 +150,9 @@ final class SecureNetworkProxy implements AutoCloseable {
         int colon = request[1].lastIndexOf(':');
         if (colon <= 0) return null;
         String host = request[1].substring(0, colon).toLowerCase(Locale.ROOT);
-        int port;
-        try {
-            port = Integer.parseInt(request[1].substring(colon + 1));
-        } catch (NumberFormatException error) {
-            return null;
-        }
-        if (port != 443 || !(host.equals("proton.me") || host.endsWith(".proton.me"))) return null;
-        return new Target(host, port);
+        if (!"443".equals(request[1].substring(colon + 1))
+                || !(host.equals("proton.me") || host.endsWith(".proton.me"))) return null;
+        return host;
     }
 
     private static String readHeader(Socket socket) throws Exception {
@@ -220,6 +215,4 @@ final class SecureNetworkProxy implements AutoCloseable {
         sockets.clear();
         workers.shutdownNow();
     }
-
-    static record Target(String host, int port) {}
 }

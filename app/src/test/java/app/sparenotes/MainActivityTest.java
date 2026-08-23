@@ -45,12 +45,11 @@ public final class MainActivityTest {
     @Test
     public void secureProxyAllowsOnlyAuthorizedProtonTlsTunnels() {
         String authorization = "Basic test";
-        SecureNetworkProxy.Target target = SecureNetworkProxy.parseTarget(
+        String target = SecureNetworkProxy.parseTarget(
                 "CONNECT drive-api.proton.me:443 HTTP/1.1\r\n"
                         + "Proxy-Authorization: Basic test\r\n\r\n", authorization);
 
-        assertEquals("drive-api.proton.me", target.host());
-        assertEquals(443, target.port());
+        assertEquals("drive-api.proton.me", target);
         assertNull(SecureNetworkProxy.parseTarget(
                 "CONNECT drive-api.proton.me:80 HTTP/1.1\r\nProxy-Authorization: Basic test\r\n\r\n",
                 authorization));

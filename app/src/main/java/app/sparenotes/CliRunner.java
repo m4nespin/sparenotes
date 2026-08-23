@@ -53,17 +53,14 @@ final class CliRunner {
     }
 
     static synchronized Result login(Context context, Consumer<String> listener) {
-        prepare(context);
         return runRaw(context, List.of("auth", "login"), listener);
     }
 
     static synchronized Result authenticated(Context context, String... arguments) {
-        prepare(context);
         return runRaw(context, List.of(arguments), null);
     }
 
     static synchronized Result logout(Context context) {
-        prepare(context);
         Result result = runRaw(context, List.of("auth", "logout"), null);
         try {
             SessionVault.clear(context);
