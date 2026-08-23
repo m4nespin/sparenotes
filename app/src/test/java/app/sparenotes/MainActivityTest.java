@@ -13,6 +13,7 @@ import java.net.SocketTimeoutException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 
 public final class MainActivityTest {
     @Test
@@ -31,7 +32,7 @@ public final class MainActivityTest {
     @Test
     public void serializesAllCredentialUsingCliOperations() throws Exception {
         assertTrue(Modifier.isSynchronized(CliRunner.class
-                .getDeclaredMethod("login", android.content.Context.class, CliRunner.LineListener.class)
+                .getDeclaredMethod("login", android.content.Context.class, Consumer.class)
                 .getModifiers()));
         assertTrue(Modifier.isSynchronized(CliRunner.class
                 .getDeclaredMethod("authenticated", android.content.Context.class, String[].class)
@@ -48,8 +49,8 @@ public final class MainActivityTest {
                 "CONNECT drive-api.proton.me:443 HTTP/1.1\r\n"
                         + "Proxy-Authorization: Basic test\r\n\r\n", authorization);
 
-        assertEquals("drive-api.proton.me", target.host);
-        assertEquals(443, target.port);
+        assertEquals("drive-api.proton.me", target.host());
+        assertEquals(443, target.port());
         assertNull(SecureNetworkProxy.parseTarget(
                 "CONNECT drive-api.proton.me:80 HTTP/1.1\r\nProxy-Authorization: Basic test\r\n\r\n",
                 authorization));

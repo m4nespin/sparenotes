@@ -37,10 +37,6 @@ public final class BackupJobService extends JobService {
                 .setRequiredNetwork(wifi);
     }
 
-    static void scheduleNow(android.content.Context context) {
-        BackupForegroundService.start(context);
-    }
-
     @Override
     public boolean onStartJob(JobParameters params) {
         BackupForegroundService.start(this);

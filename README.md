@@ -65,7 +65,7 @@ The official Proton Drive Android app is not required by SpareNotes.
 - The CLI session is encrypted at rest with an Android Keystore AES-256-GCM key. A private memory-only bridge serves credentials to the CLI, so no plaintext session file is created during Proton commands.
 - Android backups are disabled. CLI requests use an authenticated loopback `CONNECT` proxy that permits only Proton HTTPS hosts; DNS resolution goes through Android and respects its Private DNS setting.
 - Tiny compatibility and credential wrappers adapt the Linux CLI to Android. They do not grant or bypass Android permissions.
-- The bundled CLI has one source-level byte patch: its desktop-only `xdg-open` call returns immediately because SpareNotes itself renders the one-time URL and QR. See `tools/patch-proton-cli.ps1`.
+- The bundled CLI has one source-level byte patch: its desktop-only `xdg-open` call returns immediately because SpareNotes itself renders the one-time URL and QR. See the `prepareProtonCli` task in `app/build.gradle.kts`.
 
 ## Build from source
 

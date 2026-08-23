@@ -94,7 +94,7 @@ final class SecureNetworkProxy implements AutoCloseable {
                         .getBytes(StandardCharsets.US_ASCII));
                 return;
             }
-            upstream = connect(target.host, target.port);
+            upstream = connect(target.host(), target.port());
             sockets.add(upstream);
             client.setSoTimeout(0);
             client.getOutputStream().write(
@@ -230,13 +230,5 @@ final class SecureNetworkProxy implements AutoCloseable {
         workers.shutdownNow();
     }
 
-    static final class Target {
-        final String host;
-        final int port;
-
-        Target(String host, int port) {
-            this.host = host;
-            this.port = port;
-        }
-    }
+    static record Target(String host, int port) {}
 }

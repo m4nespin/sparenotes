@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 final class CliRunner {
     private static final String RUNTIME_VERSION = "2";
@@ -26,19 +27,7 @@ final class CliRunner {
     };
     private static volatile Process activeProcess;
 
-    interface LineListener {
-        void onLine(String line);
-    }
-
-    static final class Result {
-        final int exitCode;
-        final String output;
-
-        Result(int exitCode, String output) {
-            this.exitCode = exitCode;
-            this.output = output;
-        }
-
+    static record Result(int exitCode, String output) {
         boolean success() {
             return exitCode == 0;
         }
@@ -66,11 +55,7 @@ final class CliRunner {
         }
     }
 
-    static boolean connected(Context context) {
-        return SessionVault.connected(context);
-    }
-
-    static synchronized Result login(Context context, LineListener listener) {
+    static synchronized Result login(Context context, Consumer<String> listener) {
         prepare(context);
         return runRaw(context, List.of("auth", "login"), listener);
     }
@@ -100,7 +85,7 @@ final class CliRunner {
         return new File(context.getFilesDir(), "proton-cli");
     }
 
-    private static Result runRaw(Context context, List<String> arguments, LineListener listener) {
+    private static Result runRaw(Context context, List<String> arguments, Consumer<String> listener) {
         File runtime = runtimeDirectory(context);
         File nativeDirectory = new File(context.getApplicationInfo().nativeLibraryDir);
         List<String> command = new ArrayList<>();
@@ -143,7 +128,7 @@ final class CliRunner {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     output.append(line).append('\n');
-                    if (listener != null) listener.onLine(line);
+                    if (listener != null) listener.accept(line);
                 }
             }
             return new Result(process.waitFor(), output.toString().trim());

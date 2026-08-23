@@ -108,7 +108,7 @@ public final class MainActivity extends Activity {
         spacer(24);
 
         section("1. Proton Drive");
-        boolean connected = CliRunner.connected(this);
+        boolean connected = SessionVault.connected(this);
         content.addView(text(disconnecting ? "Disconnecting…" : connected ? "Connected securely."
                 : connecting ? "Waiting for Proton authorization…" : "Not connected.", 16));
         if (connectionError != null) {
@@ -143,7 +143,7 @@ public final class MainActivity extends Activity {
                 .getBoolean(SpareNotesStore.BACKUP_RUNNING, false);
         Button backupButton = addButton("Back up now", v -> {
             if (!ready()) return;
-            BackupJobService.scheduleNow(this);
+            BackupForegroundService.start(this);
             Toast.makeText(this, "Backup started. Keep Wi-Fi connected.", Toast.LENGTH_LONG).show();
             render();
         });
@@ -176,11 +176,11 @@ public final class MainActivity extends Activity {
                 if (result.success()) {
                     loginUrl = null;
                     Toast.makeText(this, "Proton Drive connected.", Toast.LENGTH_LONG).show();
-                    BackupJobService.scheduleNow(this);
+                    BackupForegroundService.start(this);
                 } else {
-                    connectionError = result.output.isEmpty()
-                            ? "Connection failed (code " + result.exitCode + ")."
-                            : lastLine(result.output);
+                    connectionError = result.output().isEmpty()
+                            ? "Connection failed (code " + result.exitCode() + ")."
+                            : lastLine(result.output());
                 }
                 render();
             });
@@ -207,9 +207,9 @@ public final class MainActivity extends Activity {
                 if (result.success()) {
                     Toast.makeText(this, "Proton Drive disconnected.", Toast.LENGTH_LONG).show();
                 } else {
-                    connectionError = result.output.isEmpty()
+                    connectionError = result.output().isEmpty()
                             ? "Could not disconnect Proton Drive."
-                            : lastLine(result.output);
+                            : lastLine(result.output());
                 }
                 render();
             });
@@ -315,7 +315,7 @@ public final class MainActivity extends Activity {
     }
 
     private boolean ready() {
-        if (!CliRunner.connected(this)) {
+        if (!SessionVault.connected(this)) {
             Toast.makeText(this, "Connect Proton Drive first.", Toast.LENGTH_LONG).show();
             return false;
         }
@@ -346,7 +346,7 @@ public final class MainActivity extends Activity {
         try {
             getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
             SpareNotesStore.addSource(this, uri.toString());
-            if (CliRunner.connected(this)) BackupJobService.scheduleNow(this);
+            if (SessionVault.connected(this)) BackupForegroundService.start(this);
             render();
         } catch (SecurityException error) {
             Toast.makeText(this, "Folder permission could not be saved.", Toast.LENGTH_LONG).show();

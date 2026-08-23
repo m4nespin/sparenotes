@@ -48,30 +48,29 @@ final class BackupRunner {
         this.progress = progress;
     }
 
-    boolean run() {
+    void run() {
         Set<String> sources = SpareNotesStore.sources(context);
-        if (sources.isEmpty()) return true;
-        if (!CliRunner.connected(context)) {
+        if (sources.isEmpty()) return;
+        if (!SessionVault.connected(context)) {
             status("Connect Proton Drive to start backup");
-            return true;
+            return;
         }
         if (!onWifi()) {
             status("Waiting for Wi-Fi");
-            return true;
+            return;
         }
 
         File staging = new File(context.getCacheDir(), "backup-staging");
         deleteRecursively(staging);
         if (!staging.mkdirs()) {
             status("Backup failed: cannot create staging folder");
-            return false;
+            return;
         }
-        status("Counting files…");
+        status("Preparing files…");
 
         Counts counts = new Counts();
+        Set<String> rootNames = new HashSet<>();
         try {
-            counts.totalFiles = countFiles(sources);
-            status(counts.progress());
             for (String sourceValue : sources) {
                 checkStopped();
                 Uri sourceTree = Uri.parse(sourceValue);
@@ -81,6 +80,7 @@ final class BackupRunner {
                     counts.problem = "Source folder unavailable. Remove and add it again.";
                     continue;
                 }
+                requireUniqueDocumentName(rootNames, sourceRoot.name);
                 File stageRoot = safeStageChild(staging, staging, sourceRoot.name);
                 Batch batch = new Batch(staging, stageRoot, counts);
                 stageFolder(sourceTree, sourceRoot.id, stageRoot, "", batch,
@@ -89,53 +89,13 @@ final class BackupRunner {
             }
 
             status(counts.summary());
-            return counts.failed == 0;
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             status("Backup stopped");
-            return false;
         } catch (Exception error) {
             status("Backup failed: " + failureMessage(error));
-            return false;
         } finally {
             deleteRecursively(staging);
-        }
-    }
-
-    private int countFiles(Set<String> sources) throws Exception {
-        Counts counts = new Counts();
-        Set<String> rootNames = new HashSet<>();
-        for (String sourceValue : sources) {
-            checkStopped();
-            Uri sourceTree = Uri.parse(sourceValue);
-            Doc sourceRoot = readDocument(rootDocument(sourceTree));
-            if (sourceRoot != null) {
-                requireUniqueDocumentName(rootNames, sourceRoot.name);
-                countFolder(sourceTree, sourceRoot.id, counts, new HashSet<>(), 0);
-            }
-        }
-        return counts.totalFiles;
-    }
-
-    private void countFolder(Uri sourceTree, String sourceFolderId, Counts counts,
-                             Set<String> ancestors, int depth) throws Exception {
-        enterFolder(ancestors, sourceFolderId, depth);
-        Set<String> usedNames = new HashSet<>();
-        try {
-            for (Doc child : children(sourceTree, sourceFolderId)) {
-                checkStopped();
-                if (++counts.documents > MAX_DOCUMENTS) {
-                    throw new SecurityException("Backup contains too many documents");
-                }
-                requireUniqueDocumentName(usedNames, child.name);
-                if (child.directory()) {
-                    countFolder(sourceTree, child.id, counts, ancestors, depth + 1);
-                } else {
-                    counts.totalFiles++;
-                }
-            }
-        } finally {
-            ancestors.remove(sourceFolderId);
         }
     }
 
@@ -212,10 +172,10 @@ final class BackupRunner {
                 "--skip-thumbnails",
                 batch.root.getAbsolutePath(), REMOTE_PATH);
         checkStopped();
-        if (!upload.success()) throw new IOException(uploadFailure(upload.output));
+        if (!upload.success()) throw new IOException(uploadFailure(upload.output()));
 
         int remotelySkipped = remotelySkipped(
-                upload.output, transferCandidates(batch.root, batch.files));
+                upload.output(), transferCandidates(batch.root, batch.files));
         batch.counts.uploaded += batch.files - remotelySkipped;
         batch.counts.skipped += remotelySkipped;
         batch.files = 0;
@@ -275,10 +235,6 @@ final class BackupRunner {
                 .replace("\\\\", "\\");
     }
 
-    static int remainingFiles(int total, int uploaded, int skipped) {
-        return Math.max(0, total - uploaded - skipped);
-    }
-
     static String failureMessage(Exception error) {
         String message = error.getMessage() == null
                 ? error.getClass().getSimpleName() : error.getMessage();
@@ -313,7 +269,7 @@ final class BackupRunner {
         }
         CliRunner.Result create = CliRunner.authenticated(context,
                 "filesystem", "create-folder", REMOTE_PARENT, REMOTE_NAME);
-        if (!create.success()) throw new IOException(lastLine(create.output));
+        if (!create.success()) throw new IOException(lastLine(create.output()));
         remoteReady = true;
     }
 
@@ -324,8 +280,7 @@ final class BackupRunner {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                DocumentsContract.Document.COLUMN_SIZE
         };
         try (Cursor cursor = context.getContentResolver().query(children, projection, null, null, null)) {
             if (cursor == null) throw new IllegalStateException("Folder is unavailable");
@@ -334,8 +289,7 @@ final class BackupRunner {
                     throw new SecurityException("Folder contains too many documents");
                 }
                 result.add(new Doc(cursor.getString(0), cursor.getString(1), cursor.getString(2),
-                        cursor.isNull(3) ? 0 : cursor.getLong(3),
-                        cursor.isNull(4) ? 0 : cursor.getLong(4)));
+                        cursor.isNull(3) ? 0 : cursor.getLong(3)));
             }
         }
         return result;
@@ -346,14 +300,12 @@ final class BackupRunner {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE,
-                DocumentsContract.Document.COLUMN_SIZE,
-                DocumentsContract.Document.COLUMN_LAST_MODIFIED
+                DocumentsContract.Document.COLUMN_SIZE
         };
         try (Cursor cursor = context.getContentResolver().query(document, projection, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 return new Doc(cursor.getString(0), cursor.getString(1), cursor.getString(2),
-                        cursor.isNull(3) ? 0 : cursor.getLong(3),
-                        cursor.isNull(4) ? 0 : cursor.getLong(4));
+                        cursor.isNull(3) ? 0 : cursor.getLong(3));
             }
         } catch (SecurityException error) {
             throw error;
@@ -445,14 +397,12 @@ final class BackupRunner {
         final String name;
         final String mime;
         final long size;
-        final long modified;
 
-        Doc(String id, String name, String mime, long size, long modified) {
+        Doc(String id, String name, String mime, long size) {
             this.id = id;
             this.name = name == null ? "unnamed" : name;
             this.mime = mime;
             this.size = size;
-            this.modified = modified;
         }
 
         boolean directory() {
@@ -465,12 +415,10 @@ final class BackupRunner {
         int skipped;
         int failed;
         int documents;
-        int totalFiles;
         String problem;
 
         String progress() {
-            return uploaded + " uploaded, "
-                    + remainingFiles(totalFiles, uploaded, skipped) + " left";
+            return uploaded + " uploaded, " + skipped + " unchanged";
         }
 
         String summary() {
