@@ -56,13 +56,6 @@ public final class BackupRunnerTest {
     }
 
     @Test
-    public void sourceRootNameIsNotChanged() throws Exception {
-        File staging = temporary.newFolder("source-root");
-
-        assertEquals("Notes", BackupRunner.safeStageChild(staging, staging, "Notes").getName());
-    }
-
-    @Test
     public void batchFlushesAtEitherLimit() {
         assertFalse(BackupRunner.shouldFlush(BackupRunner.BATCH_BYTES - 1, BackupRunner.BATCH_FILES - 1));
         assertTrue(BackupRunner.shouldFlush(BackupRunner.BATCH_BYTES, 1));

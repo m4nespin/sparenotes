@@ -79,13 +79,6 @@ The first build downloads Proton Drive CLI 0.8.0 from Proton, verifies its offic
 
 The debug APK is for development only. It is debuggable and must not be installed on a device holding Proton data.
 
-Create the release signing key once, then back up `.release-signing` somewhere secure. Losing this key prevents future in-place updates.
-
-```powershell
-.\tools\setup-release-key.ps1
-.\gradlew.bat assembleRelease
-```
-
 Install only the resulting signed, non-debuggable release APK.
 
 To rebuild the ARM64 compatibility and credential wrappers with NDK 27:

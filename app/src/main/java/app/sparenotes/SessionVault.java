@@ -58,14 +58,6 @@ final class SessionVault {
         }
     }
 
-    static Bridge openBridge(Context context) {
-        try {
-            return new Bridge(context.getApplicationContext());
-        } catch (Exception error) {
-            throw new IllegalStateException("Could not open Proton session bridge", error);
-        }
-    }
-
     static synchronized void clear(Context context) {
         try {
             remove(context);

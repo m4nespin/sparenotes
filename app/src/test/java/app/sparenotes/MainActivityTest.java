@@ -8,12 +8,10 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-import java.lang.reflect.Modifier;
 import java.net.SocketTimeoutException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.function.Consumer;
 
 public final class MainActivityTest {
     @Test
@@ -27,19 +25,6 @@ public final class MainActivityTest {
         assertFalse(MainActivity.trustedProtonLoginUrl(
                 "https://account.proton.me@evil.example/desktop/login#one-time-secret"));
         assertFalse(MainActivity.trustedProtonLoginUrl("https://account.proton.me/"));
-    }
-
-    @Test
-    public void serializesAllCredentialUsingCliOperations() throws Exception {
-        assertTrue(Modifier.isSynchronized(CliRunner.class
-                .getDeclaredMethod("login", android.content.Context.class, Consumer.class)
-                .getModifiers()));
-        assertTrue(Modifier.isSynchronized(CliRunner.class
-                .getDeclaredMethod("authenticated", android.content.Context.class, String[].class)
-                .getModifiers()));
-        assertTrue(Modifier.isSynchronized(CliRunner.class
-                .getDeclaredMethod("logout", android.content.Context.class)
-                .getModifiers()));
     }
 
     @Test

@@ -91,7 +91,7 @@ final class CliRunner {
         command.addAll(arguments);
 
         StringBuilder output = new StringBuilder();
-        try (SessionVault.Bridge bridge = SessionVault.openBridge(context);
+        try (SessionVault.Bridge bridge = new SessionVault.Bridge(context.getApplicationContext());
              SecureNetworkProxy proxy = new SecureNetworkProxy(context)) {
             ProcessBuilder builder = new ProcessBuilder(command)
                     .directory(dataDirectory(context))
