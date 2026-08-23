@@ -229,17 +229,9 @@ final class BackupRunner {
     }
 
     static int transferCandidates(File root, int files) throws IOException {
-        return files + stagedDirectories(root);
-    }
-
-    private static int stagedDirectories(File directory) throws IOException {
-        File[] children = directory.listFiles();
-        if (children == null) throw new IOException("Cannot inspect staged folder");
-        int directories = 1;
-        for (File child : children) {
-            if (child.isDirectory()) directories += stagedDirectories(child);
+        try (var paths = Files.walk(root.toPath())) {
+            return files + (int) paths.filter(Files::isDirectory).count();
         }
-        return directories;
     }
 
     static int remotelySkipped(String summary, int candidates) throws IOException {
