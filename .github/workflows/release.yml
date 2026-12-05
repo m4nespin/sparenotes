@@ -31,6 +31,21 @@ jobs:
             exit 1
           fi
 
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        run: |
+          mkdir notes
+          awk -v heading="## ${GITHUB_REF_NAME#v}" '
+            { sub(/\r$/, "") }
+            $0 == heading { found = 1; next }
+            found && /^## / { exit }
+            found && (started || NF) { started = 1; print }
+          ' CHANGELOG.md > notes/notes.md
+          if ! grep -q '[^[:space:]]' notes/notes.md; then
+            echo "CHANGELOG.md has no entries under ## ${GITHUB_REF_NAME#v}"
+            exit 1
+          fi
+
       - name: Restore release signing key
         shell: bash
         env:
@@ -72,6 +87,13 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: notes
+          path: notes/
+          if-no-files-found: error
+          retention-days: 1
+
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -80,12 +102,16 @@ jobs:
       actions: read
       contents: write
     steps:
-      - name: Download packaged APK
+      - name: Download packaged APK and release notes
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release --dir release
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release --dir release
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name notes --dir notes
 
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --notes-file notes/notes.md --generate-notes

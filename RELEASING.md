@@ -30,7 +30,7 @@ Set-Clipboard -Value ""
 
 ## Publish a release
 
-1. Increment `versionCode` and set `versionName` in `app/build.gradle.kts`.
+1. Increment `versionCode` and set `versionName` in `app/build.gradle.kts`. In `CHANGELOG.md`, move the `Unreleased` entries under a new `## <versionName>` heading.
 2. Run the release checks:
 
    ```powershell
@@ -47,4 +47,4 @@ Set-Clipboard -Value ""
    git push origin v1.0.0
    ```
 
-The release workflow rejects a tag that does not equal `v` plus `versionName`. A valid tag builds and verifies the signed APK, generates its SHA-256 checksum, and publishes both files to GitHub Releases.
+The release workflow rejects a tag that does not equal `v` plus `versionName`. It also rejects a tag whose version has no entries under its `CHANGELOG.md` heading. A valid tag builds and verifies the signed APK, generates its SHA-256 checksum, and publishes both files to GitHub Releases, with that `CHANGELOG.md` section as the release notes.
