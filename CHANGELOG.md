@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.1.0
+
 - Skip reading files unchanged since their last upload; run a full Proton reconciliation weekly.
 - Move cloud copies of locally deleted or renamed files to Proton Drive trash.
 
