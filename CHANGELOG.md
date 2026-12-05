@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Skip reading files unchanged since their last upload; run a full Proton reconciliation weekly.
+- Move cloud copies of locally deleted or renamed files to Proton Drive trash.
+
 ## 1.0.5
 
 - Simplify backup cancellation, temporary staging, network handling, and runtime setup.

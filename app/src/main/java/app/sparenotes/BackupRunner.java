@@ -9,14 +9,19 @@ import android.net.Uri;
 import android.provider.DocumentsContract;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
@@ -31,6 +36,9 @@ final class BackupRunner {
     static final long MAX_FILE_BYTES = 512L * 1024L * 1024L;
     static final int MAX_DOCUMENTS = 10_000;
     static final int MAX_DEPTH = 64;
+    // Unchanged files skip Proton reconciliation, so a weekly full pass still repairs missing cloud copies.
+    static final long FULL_RECONCILE_MS = 7L * 24L * 60L * 60L * 1000L;
+    private static final String MANIFEST = "backup-manifest.properties";
     private static final Pattern TRANSFERRED_ITEMS = Pattern.compile("\\\"transferredItems\\\"\\s*:\\s*(\\d+)");
     private static final Pattern SKIPPED_ITEMS = Pattern.compile("\\\"skippedItems\\\"\\s*:\\s*(\\d+)");
     private static final Pattern FAILED_ITEMS = Pattern.compile("\\\"failedItems\\\"\\s*:\\s*(\\d+)");
@@ -38,12 +46,16 @@ final class BackupRunner {
             DocumentsContract.Document.COLUMN_DOCUMENT_ID,
             DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE,
-            DocumentsContract.Document.COLUMN_SIZE
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
     };
 
     private final Context context;
     private final Consumer<String> progress;
     private boolean remoteReady;
+    private Properties manifest = new Properties();
+    private final Set<String> seen = new HashSet<>();
+    private boolean fullReconcile;
 
     BackupRunner(Context context, Consumer<String> progress) {
         this.context = context;
@@ -65,6 +77,11 @@ final class BackupRunner {
         File staging = null;
         Counts counts = new Counts();
         Set<String> rootNames = new HashSet<>();
+        long now = System.currentTimeMillis();
+        long lastFull = SpareNotesStore.prefs(context).getLong(SpareNotesStore.LAST_FULL_RECONCILE, 0);
+        fullReconcile = now < lastFull || now - lastFull >= FULL_RECONCILE_MS;
+        // Loaded even on a full pass: it is the record of which cloud files SpareNotes may trash.
+        manifest = loadManifest(manifestFile(context));
         try {
             staging = Files.createTempDirectory(context.getCacheDir().toPath(), "backup-staging-").toFile();
             status("Counting files…");
@@ -82,12 +99,21 @@ final class BackupRunner {
                 }
                 requireUniqueDocumentName(rootNames, sourceRoot.name);
                 File stageRoot = safeStageChild(staging, staging, sourceRoot.name);
-                Batch batch = new Batch(staging, stageRoot, counts);
+                Batch batch = new Batch(staging, stageRoot, sourceRoot.name, counts);
                 stageFolder(sourceTree, sourceRoot.id, stageRoot, "", batch,
                         new HashSet<>(), 0);
                 flush(batch);
             }
 
+            if (counts.failed == 0) {
+                trashDeleted(counts);
+                manifest.keySet().retainAll(seen);
+                saveManifest(manifest, manifestFile(context));
+                if (fullReconcile) {
+                    SpareNotesStore.prefs(context).edit()
+                            .putLong(SpareNotesStore.LAST_FULL_RECONCILE, now).apply();
+                }
+            }
             status(counts.summary());
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
@@ -159,6 +185,13 @@ final class BackupRunner {
                     continue;
                 }
                 if (child.size > MAX_FILE_BYTES) throw new IOException("File exceeds 512 MiB limit: " + path);
+                String key = batch.rootName + "/" + path;
+                String fingerprint = fingerprint(child.size, child.modified);
+                seen.add(key);
+                if (!fullReconcile && fingerprint != null && fingerprint.equals(manifest.getProperty(key))) {
+                    batch.counts.skipped++;
+                    continue;
+                }
                 if (!stageFolder.exists() && !stageFolder.mkdirs()) {
                     throw new IllegalStateException("Cannot stage " + path);
                 }
@@ -171,6 +204,7 @@ final class BackupRunner {
                 }
                 batch.files++;
                 batch.bytes += target.length();
+                if (fingerprint != null) batch.uploaded.put(key, fingerprint);
                 if (shouldFlush(batch.bytes, batch.files)) flush(batch);
             }
         } finally {
@@ -220,8 +254,78 @@ final class BackupRunner {
         batch.counts.skipped += remotelySkipped;
         batch.files = 0;
         batch.bytes = 0;
+        batch.uploaded.forEach(manifest::setProperty);
+        batch.uploaded.clear();
+        saveManifest(manifest, manifestFile(context));
         deleteRecursively(batch.root);
         status(batch.counts.progress());
+    }
+
+    private void trashDeleted(Counts counts) throws IOException, InterruptedException {
+        for (String key : deletedPaths(manifest.stringPropertyNames(), seen)) {
+            checkStopped();
+            String remote = REMOTE_PATH + "/" + key;
+            status("Moving deleted files to Proton trash…");
+            CliRunner.Result trash = CliRunner.authenticated(context, "filesystem", "trash", remote);
+            if (trash.success()) {
+                counts.trashed++;
+            } else if (CliRunner.authenticated(context, "filesystem", "info", remote).success()) {
+                throw new IOException(lastLine(trash.output()));
+            }
+            // Trashed, or already gone from the cloud: stop tracking it either way.
+            manifest.remove(key);
+        }
+    }
+
+    /**
+     * Uploaded files that are gone locally. Only roots that still listed at least one file this
+     * run qualify, so a removed source or an empty or unmounted folder never trashes cloud files.
+     */
+    static List<String> deletedPaths(Set<String> uploaded, Set<String> seen) {
+        Set<String> liveRoots = new HashSet<>();
+        for (String key : seen) liveRoots.add(key.substring(0, key.indexOf('/')));
+        List<String> deleted = new ArrayList<>();
+        for (String key : uploaded) {
+            int slash = key.indexOf('/');
+            if (!seen.contains(key) && slash > 0 && liveRoots.contains(key.substring(0, slash))) {
+                deleted.add(key);
+            }
+        }
+        return deleted;
+    }
+
+    /** Returns null when the provider gives no modification time, so the file is always reconciled. */
+    static String fingerprint(long size, long modified) {
+        return modified <= 0 ? null : size + ":" + modified;
+    }
+
+    private static File manifestFile(Context context) {
+        return new File(context.getNoBackupFilesDir(), MANIFEST);
+    }
+
+    static Properties loadManifest(File file) {
+        Properties manifest = new Properties();
+        try (InputStream input = new FileInputStream(file)) {
+            manifest.load(input);
+        } catch (IOException | IllegalArgumentException error) {
+            manifest.clear();
+        }
+        return manifest;
+    }
+
+    static void saveManifest(Properties manifest, File file) throws IOException {
+        File temporary = new File(file.getPath() + ".tmp");
+        try (OutputStream output = new FileOutputStream(temporary)) {
+            manifest.store(output, null);
+        }
+        Files.move(temporary.toPath(), file.toPath(),
+                StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /** Forgets what was uploaded, so the next run reconciles every file. */
+    static void forgetUploads(Context context) {
+        manifestFile(context).delete();
+        SpareNotesStore.prefs(context).edit().remove(SpareNotesStore.LAST_FULL_RECONCILE).apply();
     }
 
     static boolean shouldFlush(long bytes, int files) {
@@ -280,7 +384,8 @@ final class BackupRunner {
                     throw new SecurityException("Folder contains too many documents");
                 }
                 result.add(new Doc(cursor.getString(0), cursor.getString(1), cursor.getString(2),
-                        cursor.isNull(3) ? 0 : cursor.getLong(3)));
+                        cursor.isNull(3) ? 0 : cursor.getLong(3),
+                        cursor.isNull(4) ? 0 : cursor.getLong(4)));
             }
         }
         return result;
@@ -291,7 +396,8 @@ final class BackupRunner {
                 document, DOCUMENT_PROJECTION, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) {
                 return new Doc(cursor.getString(0), cursor.getString(1), cursor.getString(2),
-                        cursor.isNull(3) ? 0 : cursor.getLong(3));
+                        cursor.isNull(3) ? 0 : cursor.getLong(3),
+                        cursor.isNull(4) ? 0 : cursor.getLong(4));
             }
         } catch (SecurityException error) {
             throw error;
@@ -359,18 +465,21 @@ final class BackupRunner {
     private static final class Batch {
         final File staging;
         final File root;
+        final String rootName;
         final Counts counts;
+        final Map<String, String> uploaded = new HashMap<>();
         int files;
         long bytes;
 
-        Batch(File staging, File root, Counts counts) {
+        Batch(File staging, File root, String rootName, Counts counts) {
             this.staging = staging;
             this.root = root;
+            this.rootName = rootName;
             this.counts = counts;
         }
     }
 
-    private record Doc(String id, String name, String mime, long size) {
+    private record Doc(String id, String name, String mime, long size, long modified) {
         Doc {
             if (name == null) name = "unnamed";
         }
@@ -383,6 +492,7 @@ final class BackupRunner {
     private static final class Counts {
         int uploaded;
         int skipped;
+        int trashed;
         int failed;
         int documents;
         int totalFiles;
@@ -395,6 +505,7 @@ final class BackupRunner {
 
         String summary() {
             return uploaded + " uploaded, " + skipped + " unchanged"
+                    + (trashed == 0 ? "" : ", " + trashed + " moved to trash")
                     + (failed == 0 ? "" : ", " + failed + " failed")
                     + (problem == null ? "" : ". " + problem);
         }

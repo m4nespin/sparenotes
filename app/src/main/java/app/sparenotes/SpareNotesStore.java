@@ -13,6 +13,7 @@ final class SpareNotesStore {
     static final String LAST_STATUS = "last_status";
     static final String LAST_RUN = "last_run";
     static final String BACKUP_RUNNING = "backup_running";
+    static final String LAST_FULL_RECONCILE = "last_full_reconcile";
 
     private SpareNotesStore() {}
 

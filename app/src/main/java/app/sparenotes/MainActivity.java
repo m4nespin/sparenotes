@@ -138,7 +138,7 @@ public final class MainActivity extends Activity {
         spacer(24);
         section("Backup");
         content.addView(text("Cloud destination: " + CLOUD_PATH, 15));
-        content.addView(text("All files included. Existing cloud files are never deleted. Changed files replace their cloud copy.", 15));
+        content.addView(text("All files included. Changed files replace their cloud copy. Files deleted here move to Proton Drive trash.", 15));
         boolean backupRunning = SpareNotesStore.prefs(this)
                 .getBoolean(SpareNotesStore.BACKUP_RUNNING, false);
         Button backupButton = addButton("Back up now", v -> {

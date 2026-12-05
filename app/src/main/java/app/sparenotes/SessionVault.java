@@ -61,6 +61,8 @@ final class SessionVault {
     static synchronized void clear(Context context) {
         try {
             remove(context);
+            // A different account may connect next, so its Drive must get every file.
+            BackupRunner.forgetUploads(context);
         } catch (Exception error) {
             throw new IllegalStateException("Could not remove Proton session", error);
         }

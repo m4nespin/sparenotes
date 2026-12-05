@@ -117,4 +117,40 @@ public final class BackupRunnerTest {
                 () -> BackupRunner.enterFolder(new HashSet<>(), "deep", BackupRunner.MAX_DEPTH + 1));
     }
 
+    @Test
+    public void fingerprintNeedsModificationTime() {
+        assertEquals("10:20", BackupRunner.fingerprint(10, 20));
+        assertEquals(null, BackupRunner.fingerprint(10, 0));
+    }
+
+    @Test
+    public void deletedPathsOnlyCoverRootsThatStillListFiles() {
+        Set<String> uploaded = Set.of("Notes/a.note", "Notes/sub/b.note", "Notes/c.note",
+                "Removed/d.note", "Empty/e.note");
+        Set<String> seen = Set.of("Notes/a.note");
+
+        assertEquals(Set.of("Notes/sub/b.note", "Notes/c.note"),
+                new HashSet<>(BackupRunner.deletedPaths(uploaded, seen)));
+        assertTrue(BackupRunner.deletedPaths(uploaded, Set.of()).isEmpty());
+    }
+
+    @Test
+    public void manifestRoundTripsUnusualNames() throws Exception {
+        File file = new File(temporary.getRoot(), "manifest.properties");
+        java.util.Properties manifest = new java.util.Properties();
+        manifest.setProperty("Note = 1:2/ä #x\nline.note", "10:20");
+        BackupRunner.saveManifest(manifest, file);
+
+        assertEquals(manifest, BackupRunner.loadManifest(file));
+    }
+
+    @Test
+    public void missingOrCorruptManifestIsEmpty() throws Exception {
+        File file = new File(temporary.getRoot(), "manifest.properties");
+        assertTrue(BackupRunner.loadManifest(file).isEmpty());
+
+        java.nio.file.Files.write(file.toPath(), "bad=\\u12".getBytes(StandardCharsets.ISO_8859_1));
+        assertTrue(BackupRunner.loadManifest(file).isEmpty());
+    }
+
 }

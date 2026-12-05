@@ -42,8 +42,8 @@ Only install APKs attached to this repository's releases. Source archives are no
 - Recursively includes every file below each selected folder.
 - Runs only on Wi-Fi. Android schedules a run when Wi-Fi reconnects and once a day while it stays connected; **Back up now** starts a foreground backup immediately.
 - Uploads new files and replaces changed cloud copies under `/my-files/SpareNotes`.
-- Never deletes a local file or a Proton Drive file. Removing a source or deleting a local file leaves its existing cloud copy untouched.
-- Sends every selected file through Proton's upload reconciliation. Proton's content digest skips unchanged remote files, while missing or changed remote copies are repaired.
+- Never deletes a local file. When a file SpareNotes uploaded is deleted or renamed locally, the next successful backup moves its cloud copy to Proton Drive's trash, where it can be restored. Removing a source, or a source folder that lists no files (such as an unmounted microSD card), leaves its cloud copies untouched, and SpareNotes never touches cloud files it did not upload.
+- Skips files whose size and modification time match the last successful upload, so unchanged files are not read again. Once a week, and after reconnecting Proton Drive, every selected file goes through Proton's upload reconciliation: its content digest skips unchanged remote files, while missing or changed remote copies are repaired.
 - Lets you disconnect and reconnect Proton Drive without clearing app data or changing existing cloud files.
 
 Android jobs are intentionally inexact and may be deferred while the Nomad sleeps. Active backups use a foreground service and wake lock so large transfers can finish after the screen sleeps. Android can miss a Wi-Fi disconnect while SpareNotes' process is stopped; the daily job remains the fallback.
